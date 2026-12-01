@@ -1,6 +1,6 @@
 import unittest
 
-from hamfile.protocol import proof, safe_name
+from hamfile.protocol import TransferError, proof, safe_name
 
 
 class ProtocolTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(safe_name("../../report.txt"), "report.txt")
 
     def test_safe_name_rejects_empty_name(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TransferError):
             safe_name("../")
 
 

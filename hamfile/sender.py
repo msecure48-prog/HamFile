@@ -1,0 +1,53 @@
+import os
+import socket
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from .config import add_history
+from .protocol import recv_exact, recv_json, send_json, proof, file_hash, send_file, TransferError
+
+
+def send_to_host(host, port, paths, secret):
+    results = []
+    with socket.create_connection((host, int(port)), timeout=20) as sock:
+        sock.settimeout(120)
+        challenge = recv_exact(sock, 32)
+        sock.sendall(proof(secret, challenge).encode("ascii"))
+        auth = recv_json(sock)
+        if not auth.get("ok"):
+            raise TransferError(auth.get("error", "احراز هویت ناموفق بود."))
+        entries = [{"name": os.path.basename(p), "size": os.path.getsize(p), "sha256": file_hash(p)} for p in paths]
+        send_json(sock, {"files": entries})
+        ready = recv_json(sock)
+        if not ready.get("ok"):
+            raise TransferError(ready.get("error", "مقصد آماده نیست."))
+        for path, entry in zip(paths, entries):
+            send_file(sock, path)
+            ack = recv_json(sock)
+            if not ack.get("ok"):
+                raise TransferError(ack.get("error", "تأیید دریافت فایل ناموفق بود."))
+            results.append((entry["name"], entry["size"]))
+        final = recv_json(sock)
+        if not final.get("ok"):
+            raise TransferError(final.get("error", "انتقال کامل نشد."))
+    for name, size in results:
+        add_history("ارسال", host, name, size, "موفق")
+    return results
+
+
+def send_many(hosts, port, paths, secret):
+    output = []
+    with ThreadPoolExecutor(max_workers=min(12, max(1, len(hosts)))) as pool:
+        jobs = {pool.submit(send_to_host, host, port, paths, secret): host for host in hosts}
+        for job in as_completed(jobs):
+            host = jobs[job]
+            try:
+                output.append((host, True, job.result()))
+            except Exception as exc:
+                detail = str(exc) or exc.__class__.__name__
+                output.append((host, False, detail))
+                for path in paths:
+                    try:
+                        add_history("ارسال", host, os.path.basename(path), os.path.getsize(path), "ناموفق", detail)
+                    except OSError:
+                        pass
+    return output

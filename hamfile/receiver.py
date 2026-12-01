@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 
 from .config import add_history
-from .protocol import TransferError, proof, recv_json, send_json, receive_file, safe_name
+from .protocol import TransferError, proof, recv_exact, recv_json, send_json, receive_file, safe_name
 
 
 class Receiver:
@@ -70,7 +70,7 @@ class Receiver:
                 raise TransferError("IP فرستنده در فهرست مجاز نیست.")
             challenge = secrets.token_bytes(32)
             conn.sendall(challenge)
-            received = conn.recv(128).decode("ascii", "ignore")
+            received = recv_exact(conn, 64).decode("ascii", "ignore")
             expected = proof(str(self.config["shared_secret"]), challenge)
             if not secrets.compare_digest(received, expected):
                 raise TransferError("رمز مشترک نادرست است.")

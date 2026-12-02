@@ -6,8 +6,10 @@ from .config import add_history
 from .protocol import recv_exact, recv_json, send_json, proof, file_hash, send_file, TransferError
 
 
-def send_to_host(host, port, paths, secret):
+def send_to_host(host, port, paths, secret, progress=None):
     results = []
+    total_bytes = sum(os.path.getsize(p) for p in paths)
+    completed_before = 0
     with socket.create_connection((host, int(port)), timeout=20) as sock:
         sock.settimeout(120)
         challenge = recv_exact(sock, 32)
@@ -21,11 +23,17 @@ def send_to_host(host, port, paths, secret):
         if not ready.get("ok"):
             raise TransferError(ready.get("error", "مقصد آماده نیست."))
         for path, entry in zip(paths, entries):
-            send_file(sock, path)
+            def on_file_progress(sent, size):
+                if progress:
+                    progress(host, completed_before + sent, total_bytes)
+            send_file(sock, path, on_file_progress)
             ack = recv_json(sock)
             if not ack.get("ok"):
                 raise TransferError(ack.get("error", "تأیید دریافت فایل ناموفق بود."))
             results.append((entry["name"], entry["size"]))
+            completed_before += entry["size"]
+            if progress:
+                progress(host, completed_before, total_bytes)
         final = recv_json(sock)
         if not final.get("ok"):
             raise TransferError(final.get("error", "انتقال کامل نشد."))
@@ -34,10 +42,12 @@ def send_to_host(host, port, paths, secret):
     return results
 
 
-def send_many(hosts, port, paths, secret):
+def send_many(hosts, port, paths, secret, progress=None):
     output = []
     with ThreadPoolExecutor(max_workers=min(12, max(1, len(hosts)))) as pool:
-        jobs = {pool.submit(send_to_host, host, port, paths, secret): host for host in hosts}
+        jobs = {pool.submit(send_to_host, host, port, paths, secret,
+                            (lambda h, done, total: progress(h, done, total)) if progress else None): host
+                for host in hosts}
         for job in as_completed(jobs):
             host = jobs[job]
             try:

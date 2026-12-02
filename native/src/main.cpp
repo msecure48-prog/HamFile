@@ -231,7 +231,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         const int x[4]={470,390,310,230};
         for(int i=0;i<4;++i){
             g_octet[i]=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",i==0?L"10":i==1?L"102":i==2?L"62":L"99",
-                WS_CHILD|WS_VISIBLE|ES_CENTER|ES_NUMBER|ES_AUTOHSCROLL,x[i],153,58,30,h,(HMENU)(INT_PTR)(210+i),nullptr,nullptr);
+                WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_CENTER|ES_NUMBER|ES_AUTOHSCROLL,x[i],153,58,30,h,(HMENU)(INT_PTR)(210+i),nullptr,nullptr);
             SendMessageW(g_octet[i],EM_SETLIMITTEXT,3,0);SendMessageW(g_octet[i],WM_SETFONT,(WPARAM)f,TRUE);
             if(i<3){HWND dot=CreateWindowExW(0,L"STATIC",L".",WS_CHILD|WS_VISIBLE|SS_CENTER,x[i]-20,153,16,30,h,nullptr,nullptr,nullptr);SendMessageW(dot,WM_SETFONT,(WPARAM)big,TRUE);}
         }
@@ -278,7 +278,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     }
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)w,&r,g_bg);return 1;}
     case WM_DONE:finish(h,(Result*)l);return 0;
-    case WM_PROGRESS:{ProgressUpdate* p=(ProgressUpdate*)l;if(p){int v=p->total? (int)((p->sent*1000)/p->total):1000;SendMessageW(g_progress,PBM_SETPOS,v,0);delete p;}return 0;}
+    case WM_PROGRESS:{ProgressUpdate* p=(ProgressUpdate*)l;if(p){int v=p->total? (int)(((double)p->sent*1000.0)/(double)p->total):1000;SendMessageW(g_progress,PBM_SETPOS,v,0);delete p;}return 0;}
     case WM_DESTROY:
         if(g_bg)DeleteObject(g_bg);if(g_card)DeleteObject(g_card);if(g_white)DeleteObject(g_white);if(g_teal)DeleteObject(g_teal);if(g_blue)DeleteObject(g_blue);
         PostQuitMessage(0);return 0;

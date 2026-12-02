@@ -171,7 +171,7 @@ static LRESULT CALLBACK WindowProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM l
         HWND subtitle=add_label(hwnd,L"ارسال و دریافت سریع در شبکه داخلی",350,70,290,28);
         SendMessageW(subtitle,WM_SETFONT,(WPARAM)font,TRUE);
         // Main cards
-        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_BLACKRECT,
+        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_LEFT,
             35,120,610,145,hwnd,(HMENU)300,nullptr,nullptr);
         add_label(hwnd,L"نشانی IP مقصد",440,132,185,28);
         const int xs[4]={390,300,210,120};
@@ -190,7 +190,7 @@ static LRESULT CALLBACK WindowProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM l
         }
         HWND hint=add_label(hwnd,L"هر کادر یک بخش از IP است؛ نمونه: 10 . 102 . 62 . 99",90,222,535,24);
         SendMessageW(hint,WM_SETFONT,(WPARAM)font,TRUE);
-        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_BLACKRECT,
+        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_LEFT,
             35,282,610,105,hwnd,(HMENU)301,nullptr,nullptr);
         add_label(hwnd,L"کلید مشترک شبکه",440,292,185,26);
         g_key=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",
@@ -225,6 +225,10 @@ static LRESULT CALLBACK WindowProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM l
     case WM_CTLCOLORSTATIC: {
         HDC dc=(HDC)wParam;
         SetTextColor(dc,RGB(232,240,250));
+        if(GetDlgCtrlID((HWND)lParam)==300 || GetDlgCtrlID((HWND)lParam)==301) {
+            SetBkColor(dc,RGB(29,43,68));
+            return (LRESULT)g_panel;
+        }
         SetBkColor(dc,RGB(17,27,48));
         return (LRESULT)g_bg;
     }

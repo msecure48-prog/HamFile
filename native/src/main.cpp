@@ -358,6 +358,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         HWND receiveTitle=label(h,L"دریافت فایل",535,290,115,24);SendMessageW(receiveTitle,WM_SETFONT,(WPARAM)f,TRUE);
         HWND send=CreateWindowExW(0,L"BUTTON",L"انتخاب فایل و ارسال",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,490,325,160,34,h,(HMENU)ID_SEND,nullptr,nullptr);
         HWND receive=CreateWindowExW(0,L"BUTTON",L"فعال‌کردن دریافت",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,55,325,160,34,h,(HMENU)ID_RECEIVE,nullptr,nullptr);
+        HWND openFolder=CreateWindowExW(0,L"BUTTON",L"پوشه دریافتی",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,245,325,145,34,h,(HMENU)ID_OPEN_FOLDER,nullptr,nullptr);
         SendMessageW(send,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(receive,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(openFolder,WM_SETFONT,(WPARAM)f,TRUE);
         g_file_info=CreateWindowExW(0,L"STATIC",L"هنوز فایلی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,205,600,24,h,nullptr,nullptr,nullptr);
         SendMessageW(g_file_info,WM_SETFONT,(WPARAM)f,TRUE);
@@ -417,7 +418,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     c.lpfnWndProc=SettingsProc;c.lpszClassName=SETTINGS_CLASS;if(!RegisterClassW(&c))return 4;
     load_contacts();load_settings();
     g_main_window=CreateWindowExW(0,MAIN_CLASS,L"HamFile | هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
-        CW_USEDEFAULT,CW_USEDEFAULT,710,500,nullptr,nullptr,inst,nullptr);
+        CW_USEDEFAULT,CW_USEDEFAULT,710,550,nullptr,nullptr,inst,nullptr);
     if(!g_main_window)return 5;
     HWND login=CreateWindowExW(WS_EX_DLGMODALFRAME,LOGIN_CLASS,L"ورود به هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,
         CW_USEDEFAULT,CW_USEDEFAULT,365,195,nullptr,nullptr,inst,nullptr);

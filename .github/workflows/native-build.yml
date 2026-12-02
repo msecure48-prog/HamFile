@@ -21,7 +21,7 @@ jobs:
         shell: cmd
         run: |
           if not exist dist mkdir dist
-          cl /nologo /std:c++14 /utf-8 /O1 /Os /MT /W4 /EHsc native\src\main.cpp /link /SUBSYSTEM:WINDOWS /MACHINE:X86 /OPT:REF /OPT:ICF /OUT:dist\HamFile-Native.exe
+          cl /nologo /std:c++14 /utf-8 /O1 /Os /MT /W4 /EHsc native\\src\\main.cpp /link /SUBSYSTEM:WINDOWS /MACHINE:X86 /OPT:REF /OPT:ICF /OUT:dist\\HamFile-Native.exe user32.lib comctl32.lib
 
       - name: Report executable size
         shell: pwsh

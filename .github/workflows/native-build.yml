@@ -1,0 +1,41 @@
+name: Native C++ prototype
+
+on:
+  push:
+    branches: [ native-cpp-prototype ]
+  workflow_dispatch:
+
+jobs:
+  build-native:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure MSVC x86
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Compile native Win32 application
+        shell: cmd
+        run: |
+          if not exist dist mkdir dist
+          cl /nologo /std:c++14 /utf-8 /O1 /Os /MT /W4 /EHsc native\src\main.cpp /link /SUBSYSTEM:WINDOWS /MACHINE:X86 /OPT:REF /OPT:ICF /OUT:dist\HamFile-Native.exe
+
+      - name: Report executable size
+        shell: pwsh
+        run: |
+          $file = Get-Item "dist/HamFile-Native.exe"
+          Write-Host ("EXE_SIZE_BYTES=" + $file.Length)
+          Write-Host ("EXE_SIZE_MIB=" + [math]::Round($file.Length / 1MB, 3))
+          if ($file.Length -gt 2MB) {
+            Write-Host "Prototype exceeds the 2 MiB target; further optimization is required."
+          }
+
+      - name: Upload native prototype
+        uses: actions/upload-artifact@v4
+        with:
+          name: HamFile-Native-x86-Prototype
+          path: dist/HamFile-Native.exe
+          if-no-files-found: error

@@ -21,6 +21,9 @@ class ProtocolTests(unittest.TestCase):
         with self.assertRaises(TransferError):
             safe_name("../")
 
+    def test_safe_name_removes_windows_invalid_characters(self):
+        self.assertEqual(safe_name('report:final?.txt'), "report_final_.txt")
+
 
 if __name__ == "__main__":
     unittest.main()

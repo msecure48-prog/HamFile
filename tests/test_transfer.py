@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from hamfile.receiver import Receiver
-from hamfile.sender import send_to_host
+from hamfile.sender import send_to_host, check_connection
 
 
 class TransferIntegrationTests(unittest.TestCase):
@@ -59,6 +59,26 @@ class TransferIntegrationTests(unittest.TestCase):
                     self.fail("Expected authentication failure, got: {}".format(result))
                 except Exception as exc:
                     self.assertIn("رمز مشترک نادرست", str(exc))
+                finally:
+                    receiver.stop()
+
+
+    def test_authenticated_connection_check(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config = {
+                "port": 0,
+                "receive_dir": temp_dir,
+                "shared_secret": "connection-check-secret-123456",
+                "allowed_senders": "127.0.0.1/32",
+                "max_file_mb": 10,
+            }
+            receiver = Receiver(config)
+            with patch("hamfile.receiver.add_history"):
+                receiver.start()
+                try:
+                    actual_port = receiver.server.getsockname()[1]
+                    self.assertTrue(check_connection("127.0.0.1", actual_port,
+                                                      config["shared_secret"]))
                 finally:
                     receiver.stop()
 

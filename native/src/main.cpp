@@ -222,9 +222,9 @@ static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         label(h,L"IP همکار",145,235,80,24);
         CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,
             25,263,200,28,h,(HMENU)ID_CONTACT_IP,nullptr,nullptr);
-        CreateWindowExW(0,L"BUTTON",L"افزودن",WS_CHILD|WS_VISIBLE,335,310,110,34,h,(HMENU)ID_ADD,nullptr,nullptr);
-        CreateWindowExW(0,L"BUTTON",L"حذف",WS_CHILD|WS_VISIBLE,205,310,110,34,h,(HMENU)ID_DELETE,nullptr,nullptr);
-        CreateWindowExW(0,L"BUTTON",L"انتخاب مقصد",WS_CHILD|WS_VISIBLE,25,310,160,34,h,(HMENU)ID_USE,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"افزودن",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,335,310,110,34,h,(HMENU)ID_ADD,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"حذف",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,205,310,110,34,h,(HMENU)ID_DELETE,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"انتخاب مقصد",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,25,310,160,34,h,(HMENU)ID_USE,nullptr,nullptr);
         for(HWND child=GetWindow(h,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))SendMessageW(child,WM_SETFONT,(WPARAM)g_popup_font,TRUE);
         refresh_book(h);return 0;
     case WM_COMMAND:
@@ -242,6 +242,8 @@ static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
             if(i!=LB_ERR){set_ip(g_contacts[i].ip);DestroyWindow(h);g_book=nullptr;}return 0;
         }
         return 0;
+    case WM_DRAWITEM:{DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;if(d&&d->CtlType==ODT_BUTTON){COLORREF color=RGB(56,112,190);if(d->CtlID==ID_ADD||d->CtlID==ID_SAVE_KEY)color=RGB(0,145,130);else if(d->CtlID==ID_DELETE)color=RGB(205,83,91);else if(d->CtlID==ID_BROWSE_FOLDER)color=RGB(116,92,170);else if(d->CtlID==IDOK)color=RGB(105,125,145);HBRUSH b=CreateSolidBrush(color);FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,RGB(255,255,255));HFONT old=(HFONT)SelectObject(d->hDC,g_popup_font);wchar_t cap[128]={};GetWindowTextW(d->hwndItem,cap,128);DrawTextW(d->hDC,cap,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);SelectObject(d->hDC,old);return TRUE;}break;}
+    case WM_DRAWITEM:{DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;if(d&&d->CtlType==ODT_BUTTON){COLORREF color=RGB(56,112,190);if(d->CtlID==d->CtlID==ID_SAVE_KEY)color=RGB(0,145,130);else if(d->CtlID==ID_BROWSE_FOLDER)color=RGB(116,92,170);else if(d->CtlID==IDOK)color=RGB(105,125,145);HBRUSH b=CreateSolidBrush(color);FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,RGB(255,255,255));HFONT old=(HFONT)SelectObject(d->hDC,g_popup_font);wchar_t cap[128]={};GetWindowTextW(d->hwndItem,cap,128);DrawTextW(d->hDC,cap,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);SelectObject(d->hDC,old);return TRUE;}break;}
     case WM_CTLCOLORSTATIC:case WM_CTLCOLORBTN:{HDC dc=(HDC)w;SetTextColor(dc,RGB(35,55,78));SetBkColor(dc,RGB(242,247,252));return (LRESULT)g_popup_bg;}
     case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:{HDC dc=(HDC)w;SetTextColor(dc,RGB(30,42,58));SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_popup_white;}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)w,&r,g_popup_bg);return 1;}
@@ -262,11 +264,11 @@ static LRESULT CALLBACK SettingsProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",g_key.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_PASSWORD|ES_AUTOHSCROLL,35,130,380,27,h,(HMENU)ID_KEY,nullptr,nullptr);
         label(h,L"پوشه ذخیره فایل‌های دریافتی",220,165,195,22);
         CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",g_receive_dir.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,35,190,380,27,h,(HMENU)ID_FOLDER,nullptr,nullptr);
-        CreateWindowExW(0,L"BUTTON",L"انتخاب پوشه",WS_CHILD|WS_VISIBLE|WS_TABSTOP,35,222,115,28,h,(HMENU)ID_BROWSE_FOLDER,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"انتخاب پوشه",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,35,222,115,28,h,(HMENU)ID_BROWSE_FOLDER,nullptr,nullptr);
         label(h,L"محدوده IPهای مجاز فرستنده (مثال: 10.102.62.0/24,10.102.162.0/24)",35,255,380,22);
         CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",g_allowed_senders.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,35,280,380,27,h,(HMENU)ID_ALLOWED,nullptr,nullptr);
-        CreateWindowExW(0,L"BUTTON",L"ذخیره تنظیمات",WS_CHILD|WS_VISIBLE|WS_TABSTOP,245,320,170,32,h,(HMENU)ID_SAVE_KEY,nullptr,nullptr);
-        CreateWindowExW(0,L"BUTTON",L"بستن",WS_CHILD|WS_VISIBLE|WS_TABSTOP,35,320,170,32,h,(HMENU)IDOK,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"ذخیره تنظیمات",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,245,320,170,32,h,(HMENU)ID_SAVE_KEY,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"بستن",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,35,320,170,32,h,(HMENU)IDOK,nullptr,nullptr);
         label(h,L"رمز ورود برنامه: 12345678",190,365,225,22);
         label(h,L"این نسخه هنوز TLS ندارد؛ فقط در شبکه داخلی مورد اعتماد استفاده شود.",35,390,380,22);
         for(HWND child=GetWindow(h,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))SendMessageW(child,WM_SETFONT,(WPARAM)g_popup_font,TRUE);

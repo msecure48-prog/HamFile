@@ -157,8 +157,8 @@ namespace {
         while(start<rules.size()) {
             size_t end=rules.find(',',start);
             std::string item=rules.substr(start,(end==std::string::npos?rules.size():end)-start);
-            while(!item.empty() && (item[0]==' ' || item[0]=='\\t')) item.erase(item.begin());
-            while(!item.empty() && (item.back()==' ' || item.back()=='\\t')) item.pop_back();
+            while(!item.empty() && (item[0]==' ' || item[0]=='\t')) item.erase(item.begin());
+            while(!item.empty() && (item.back()==' ' || item.back()=='\t')) item.pop_back();
             size_t slash=item.find('/');
             std::string address=item.substr(0,slash);
             char* tail=nullptr;
@@ -167,7 +167,7 @@ namespace {
             unsigned long bits=32;
             if(slash!=std::string::npos) {
                 unsigned long parsed=std::strtoul(item.c_str()+slash+1,&tail,10);
-                if(!tail || *tail!='\\0' || parsed>32) valid=false;
+                if(!tail || *tail!='\0' || parsed>32) valid=false;
                 else bits=parsed;
             }
             if(valid) {
@@ -186,7 +186,7 @@ bool send_file(const std::wstring& host, unsigned short port,
                std::wstring& error,
                const std::function<void(uint64_t, uint64_t)>& progress) {
     error.clear();
-    if(shared_key.size()<8 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۸ نویسه باشد."; return false; }
+    if(shared_key.size()<16 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۸ نویسه باشد."; return false; }
     unsigned char digest[32]; uint64_t file_size=0;
     if(!sha256_file(file_path,digest,file_size)) { error=L"خواندن فایل یا محاسبه SHA-256 ناموفق بود."; return false; }
     std::string name=filename_utf8(file_path);
@@ -242,7 +242,7 @@ bool receive_one(unsigned short port, const std::wstring& destination_folder,
                  const std::string& shared_key, const std::string& allowed_senders,
                  std::wstring& saved_path, std::wstring& error) {
     error.clear(); saved_path.clear();
-    if(shared_key.size()<8 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۸ نویسه باشد."; return false; }
+    if(shared_key.size()<16 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۸ نویسه باشد."; return false; }
     WsaSession wsa; if(!wsa.ok) { error=L"راه‌اندازی شبکه ویندوز ناموفق بود."; return false; }
     Socket listener(socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));
     if(listener.value==INVALID_SOCKET) { error=L"ساخت سوکت ناموفق بود."; return false; }

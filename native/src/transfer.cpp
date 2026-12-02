@@ -222,6 +222,12 @@ bool send_file(const std::wstring& host, unsigned short port,
         error=L"ارسال مشخصات فایل ناموفق بود."; return false;
     }
 
+    unsigned char decision=0;
+    if(!recv_all(sock.value,&decision,1) || decision!=1) {
+        error=L"دریافت‌کننده دانلود فایل را تأیید نکرد.";
+        return false;
+    }
+
     HANDLE file=CreateFileW(file_path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(file==INVALID_HANDLE_VALUE) { error=L"بازکردن فایل برای ارسال ناموفق بود."; return false; }
     unsigned char buffer[CHUNK_SIZE]; DWORD read_count=0; bool ok=true;
@@ -241,6 +247,7 @@ bool send_file(const std::wstring& host, unsigned short port,
 bool receive_one(unsigned short port, const std::wstring& destination_folder,
                  const std::string& shared_key, const std::string& allowed_senders,
                  std::wstring& saved_path, std::wstring& error,
+                 const std::function<bool(const std::wstring&, uint64_t, const std::wstring&)>& approve,
                  const std::function<bool()>& cancelled) {
     error.clear(); saved_path.clear();
     if(shared_key.size()<16 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۸ نویسه باشد."; return false; }
@@ -287,6 +294,21 @@ bool receive_one(unsigned short port, const std::wstring& destination_folder,
     }
     std::wstring name;
     if(!safe_wide_name(name8,name)) { error=L"نام فایل دریافتی امن نیست."; return false; }
+    char peer_text[INET_ADDRSTRLEN]={};
+    if(!InetNtopA(AF_INET,(PVOID)&peer.sin_addr,peer_text,sizeof(peer_text))) {
+        error=L"خواندن نشانی فرستنده ناموفق بود."; return false;
+    }
+    int peer_len_w=MultiByteToWideChar(CP_UTF8,0,peer_text,-1,nullptr,0);
+    if(peer_len_w<=1) { error=L"تبدیل نشانی فرستنده ناموفق بود."; return false; }
+    std::wstring peer_ip((size_t)peer_len_w,L'\\0');
+    if(!MultiByteToWideChar(CP_UTF8,0,peer_text,-1,&peer_ip[0],peer_len_w)) {
+        error=L"تبدیل نشانی فرستنده ناموفق بود."; return false;
+    }
+    peer_ip.resize((size_t)peer_len_w-1);
+    bool accepted=approve && approve(name,file_size,peer_ip) && !(cancelled && cancelled());
+    unsigned char decision=accepted?1:0;
+    if(!send_all(client.value,&decision,1)) { error=L"پاسخ تأیید دریافت‌کننده ارسال نشد."; return false; }
+    if(!accepted) { error=L"دریافت فایل تأیید نشد یا متوقف شد."; return false; }
     if(!make_dirs(destination_folder)) { error=L"ساخت پوشه مقصد ناموفق بود."; return false; }
 
     std::wstring path=destination_folder;

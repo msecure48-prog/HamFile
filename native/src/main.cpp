@@ -13,12 +13,13 @@
 #include "transfer.h"
 
 static const wchar_t MAIN_CLASS[]=L"HamFileMain";
+static const wchar_t LOGIN_CLASS[]=L"HamFileLogin";
 static const wchar_t BOOK_CLASS[]=L"HamFileBook";
 static const wchar_t SETTINGS_CLASS[]=L"HamFileSettings";
 static const UINT WM_DONE=WM_APP+10;
 static const UINT WM_PROGRESS=WM_APP+11;
 enum { ID_SEND=101, ID_RECEIVE=102, ID_BOOK=103, ID_SETTINGS=104,
-       ID_KEY=201, ID_SAVE_KEY=202, ID_PORT=203, ID_FOLDER=204, ID_ALLOWED=205, ID_BROWSE_FOLDER=206, ID_CONTACTS=301, ID_NAME=302,
+       ID_KEY=201, ID_SAVE_KEY=202, ID_PORT=203, ID_FOLDER=204, ID_ALLOWED=205, ID_BROWSE_FOLDER=206, ID_LOGIN_EDIT=401, ID_LOGIN_ENTER=402, ID_CONTACTS=301, ID_NAME=302,
        ID_CONTACT_IP=303, ID_ADD=304, ID_DELETE=305, ID_USE=306 };
 struct Contact { std::wstring name, ip; };
 struct Result { bool ok; std::wstring message; };
@@ -26,6 +27,8 @@ struct SendTask { HWND hwnd; std::wstring host,path; std::string key; unsigned s
 struct ReceiveTask { HWND hwnd; std::wstring folder; std::string key,allowed; unsigned short port; };
 struct ProgressUpdate { uint64_t sent, total; };
 
+static HWND g_main_window=nullptr;
+static bool g_unlocked=false;
 static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr,g_file_info=nullptr,g_progress=nullptr;
 static std::wstring g_selected_path;
 static std::wstring g_key,g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";
@@ -229,6 +232,8 @@ static LRESULT CALLBACK SettingsProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",g_allowed_senders.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,35,280,380,27,h,(HMENU)ID_ALLOWED,nullptr,nullptr);
         CreateWindowExW(0,L"BUTTON",L"ذخیره تنظیمات",WS_CHILD|WS_VISIBLE|WS_TABSTOP,245,320,170,32,h,(HMENU)ID_SAVE_KEY,nullptr,nullptr);
         CreateWindowExW(0,L"BUTTON",L"بستن",WS_CHILD|WS_VISIBLE|WS_TABSTOP,35,320,170,32,h,(HMENU)IDOK,nullptr,nullptr);
+        label(h,L"رمز ورود برنامه: 12345678",190,365,225,22);
+        label(h,L"این نسخه هنوز TLS ندارد؛ فقط در شبکه داخلی مورد اعتماد استفاده شود.",35,390,380,22);
         return 0;
     case WM_COMMAND:
         if(LOWORD(w)==ID_BROWSE_FOLDER) {
@@ -255,6 +260,32 @@ static LRESULT CALLBACK SettingsProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         if(LOWORD(w)==IDOK){DestroyWindow(h);g_settings=nullptr;return 0;}
         return 0;
     case WM_CLOSE:DestroyWindow(h);g_settings=nullptr;return 0;
+    }
+    return DefWindowProcW(h,m,w,l);
+}
+static LRESULT CALLBACK LoginProc(HWND h,UINT m,WPARAM w,LPARAM l) {
+    switch(m) {
+    case WM_CREATE:
+        label(h,L"برای ورود به هم‌فایل رمز را وارد کنید",35,18,280,26);
+        CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_PASSWORD|ES_AUTOHSCROLL|ES_CENTER,
+            35,58,280,32,h,(HMENU)ID_LOGIN_EDIT,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"ورود",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_DEFPUSHBUTTON,
+            105,108,140,34,h,(HMENU)ID_LOGIN_ENTER,nullptr,nullptr);
+        SetFocus(GetDlgItem(h,ID_LOGIN_EDIT));return 0;
+    case WM_COMMAND:
+        if(LOWORD(w)==ID_LOGIN_ENTER) {
+            if(get_text(GetDlgItem(h,ID_LOGIN_EDIT))==L"12345678") {
+                g_unlocked=true;ShowWindow(g_main_window,SW_SHOW);UpdateWindow(g_main_window);DestroyWindow(h);
+            } else {
+                SetWindowTextW(GetDlgItem(h,ID_LOGIN_EDIT),L"");
+                MessageBoxW(h,L"رمز ورود صحیح نیست.",L"هم‌فایل",MB_OK|MB_ICONERROR);
+                SetFocus(GetDlgItem(h,ID_LOGIN_EDIT));
+            }
+            return 0;
+        }
+        return 0;
+    case WM_CLOSE:DestroyWindow(h);return 0;
+    case WM_DESTROY:if(!g_unlocked)PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,m,w,l);
 }
@@ -303,7 +334,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         }
         if(LOWORD(w)==ID_SETTINGS){
             if(!g_settings){g_settings=CreateWindowExW(WS_EX_DLGMODALFRAME,SETTINGS_CLASS,L"تنظیمات",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,
-                CW_USEDEFAULT,CW_USEDEFAULT,465,400,h,nullptr,GetModuleHandleW(nullptr),nullptr);ShowWindow(g_settings,SW_SHOW);}
+                CW_USEDEFAULT,CW_USEDEFAULT,465,460,h,nullptr,GetModuleHandleW(nullptr),nullptr);ShowWindow(g_settings,SW_SHOW);}
             return 0;
         }
         
@@ -331,12 +362,16 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     INITCOMMONCONTROLSEX ic={sizeof(ic),ICC_PROGRESS_CLASS};InitCommonControlsEx(&ic);
     WNDCLASSW c={};c.hInstance=inst;c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
-    c.lpfnWndProc=MainProc;c.lpszClassName=MAIN_CLASS;if(!RegisterClassW(&c))return 1;
-    c.lpfnWndProc=BookProc;c.lpszClassName=BOOK_CLASS;if(!RegisterClassW(&c))return 2;
-    c.lpfnWndProc=SettingsProc;c.lpszClassName=SETTINGS_CLASS;if(!RegisterClassW(&c))return 3;
+    c.lpfnWndProc=LoginProc;c.lpszClassName=LOGIN_CLASS;if(!RegisterClassW(&c))return 1;
+    c.lpfnWndProc=MainProc;c.lpszClassName=MAIN_CLASS;if(!RegisterClassW(&c))return 2;
+    c.lpfnWndProc=BookProc;c.lpszClassName=BOOK_CLASS;if(!RegisterClassW(&c))return 3;
+    c.lpfnWndProc=SettingsProc;c.lpszClassName=SETTINGS_CLASS;if(!RegisterClassW(&c))return 4;
     load_contacts();load_settings();
-    HWND h=CreateWindowExW(0,MAIN_CLASS,L"HamFile | هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
+    g_main_window=CreateWindowExW(0,MAIN_CLASS,L"HamFile | هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
         CW_USEDEFAULT,CW_USEDEFAULT,710,500,nullptr,nullptr,inst,nullptr);
-    if(!h)return 4;ShowWindow(h,show);UpdateWindow(h);
+    if(!g_main_window)return 5;
+    HWND login=CreateWindowExW(WS_EX_DLGMODALFRAME,LOGIN_CLASS,L"ورود به هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,
+        CW_USEDEFAULT,CW_USEDEFAULT,365,195,nullptr,nullptr,inst,nullptr);
+    if(!login)return 6;ShowWindow(login,show);UpdateWindow(login);
     MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }

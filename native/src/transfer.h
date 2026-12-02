@@ -13,6 +13,7 @@ namespace hamfile {
                    const std::function<void(uint64_t, uint64_t)>& progress = {});
 
     bool receive_one(unsigned short port, const std::wstring& destination_folder,
-                     const std::string& shared_key, std::wstring& saved_path,
+                     const std::string& shared_key, const std::string& allowed_senders,
+                     std::wstring& saved_path,
                      std::wstring& error);
 }

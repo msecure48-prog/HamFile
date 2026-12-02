@@ -161,7 +161,8 @@ namespace {
 
 bool send_file(const std::wstring& host, unsigned short port,
                const std::wstring& file_path, const std::string& shared_key,
-               std::wstring& error) {
+               std::wstring& error,
+               const std::function<void(uint64_t, uint64_t)>& progress) {
     error.clear();
     if(shared_key.size()<8 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۸ نویسه باشد."; return false; }
     unsigned char digest[32]; uint64_t file_size=0;
@@ -202,8 +203,12 @@ bool send_file(const std::wstring& host, unsigned short port,
     HANDLE file=CreateFileW(file_path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(file==INVALID_HANDLE_VALUE) { error=L"بازکردن فایل برای ارسال ناموفق بود."; return false; }
     unsigned char buffer[CHUNK_SIZE]; DWORD read_count=0; bool ok=true;
-    while(ok && ReadFile(file,buffer,(DWORD)sizeof(buffer),&read_count,nullptr) && read_count)
+    uint64_t sent=0;
+    if(progress) progress(0,file_size);
+    while(ok && ReadFile(file,buffer,(DWORD)sizeof(buffer),&read_count,nullptr) && read_count) {
         ok=send_all(sock.value,buffer,read_count);
+        if(ok) { sent += read_count; if(progress) progress(sent,file_size); }
+    }
     CloseHandle(file);
     unsigned char ack=0;
     if(ok) ok=recv_all(sock.value,&ack,1) && ack==1;

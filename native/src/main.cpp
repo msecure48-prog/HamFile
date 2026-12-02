@@ -231,7 +231,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         HWND receive=CreateWindowExW(0,L"BUTTON",L"فعال‌کردن دریافت",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,55,330,285,44,h,(HMENU)ID_RECEIVE,nullptr,nullptr);
         SendMessageW(send,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(receive,WM_SETFONT,(WPARAM)f,TRUE);
         g_status=CreateWindowExW(0,L"STATIC",L"● آماده به کار",WS_CHILD|WS_VISIBLE|SS_RIGHT,105,415,550,28,h,(HMENU)502,nullptr,nullptr);SendMessageW(g_status,WM_SETFONT,(WPARAM)f,TRUE);
-        HWND gear=CreateWindowExW(0,L"BUTTON",L"⚙",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,25,405,58,48,h,(HMENU)ID_SETTINGS,nullptr,nullptr);
+        HWND gear=CreateWindowExW(0,L"BUTTON",L"⚙",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,625,405,58,48,h,(HMENU)ID_SETTINGS,nullptr,nullptr);
         SendMessageW(gear,WM_SETFONT,(WPARAM)big,TRUE);return 0;
     }
     case WM_COMMAND:

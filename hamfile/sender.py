@@ -61,3 +61,19 @@ def send_many(hosts, port, paths, secret, progress=None):
                     except OSError:
                         pass
     return output
+
+
+def check_connection(host, port, secret):
+    """Authenticate and verify that the remote HamFile receiver is ready."""
+    with socket.create_connection((host, int(port)), timeout=5) as sock:
+        sock.settimeout(8)
+        challenge = recv_exact(sock, 32)
+        sock.sendall(proof(secret, challenge).encode("ascii"))
+        auth = recv_json(sock)
+        if not auth.get("ok"):
+            raise TransferError(auth.get("error", "احراز هویت ناموفق بود."))
+        send_json(sock, {"action": "ping"})
+        response = recv_json(sock)
+        if not response.get("ok"):
+            raise TransferError(response.get("error", "مقصد پاسخ معتبر نداد."))
+    return True

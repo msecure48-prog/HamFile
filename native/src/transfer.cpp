@@ -240,7 +240,8 @@ bool send_file(const std::wstring& host, unsigned short port,
 
 bool receive_one(unsigned short port, const std::wstring& destination_folder,
                  const std::string& shared_key, const std::string& allowed_senders,
-                 std::wstring& saved_path, std::wstring& error) {
+                 std::wstring& saved_path, std::wstring& error,
+                 const std::function<bool()>& cancelled) {
     error.clear(); saved_path.clear();
     if(shared_key.size()<16 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۸ نویسه باشد."; return false; }
     WsaSession wsa; if(!wsa.ok) { error=L"راه‌اندازی شبکه ویندوز ناموفق بود."; return false; }
@@ -252,6 +253,14 @@ bool receive_one(unsigned short port, const std::wstring& destination_folder,
     if(bind(listener.value,(sockaddr*)&local,sizeof(local))==SOCKET_ERROR || listen(listener.value,4)==SOCKET_ERROR) {
         error=L"بازکردن پورت دریافت ناموفق بود. احتمالاً پورت اشغال یا توسط فایروال مسدود شده است."; return false;
     }
+    fd_set read_set;
+    while(cancelled && !cancelled()) {
+        FD_ZERO(&read_set);FD_SET(listener.value,&read_set);timeval tv={0,500000};
+        int ready=select(0,&read_set,nullptr,nullptr,&tv);
+        if(ready==SOCKET_ERROR){error=L"بررسی اتصال ورودی ناموفق بود.";return false;}
+        if(ready>0)break;
+    }
+    if(cancelled && cancelled()){error=L"دریافت متوقف شد.";return false;}
     sockaddr_in peer={}; int peer_len=sizeof(peer);
     Socket client(accept(listener.value,(sockaddr*)&peer,&peer_len));
     if(client.value==INVALID_SOCKET) { error=L"پذیرش اتصال ناموفق بود."; return false; }

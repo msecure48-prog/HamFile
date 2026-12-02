@@ -3,7 +3,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include <commctrl.h>
 #include <commdlg.h>
 #include <process.h>
 #include <string>
@@ -11,265 +10,274 @@
 #include <cstdlib>
 #include "transfer.h"
 
-#pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "comdlg32.lib")
+static const wchar_t MAIN_CLASS[]=L"HamFileMain";
+static const wchar_t BOOK_CLASS[]=L"HamFileBook";
+static const wchar_t SETTINGS_CLASS[]=L"HamFileSettings";
+static const UINT WM_DONE=WM_APP+10;
+enum { ID_SEND=101, ID_RECEIVE=102, ID_BOOK=103, ID_SETTINGS=104,
+       ID_KEY=201, ID_SAVE_KEY=202, ID_CONTACTS=301, ID_NAME=302,
+       ID_CONTACT_IP=303, ID_ADD=304, ID_DELETE=305, ID_USE=306 };
+struct Contact { std::wstring name, ip; };
+struct Result { bool ok; std::wstring message; };
+struct SendTask { HWND hwnd; std::wstring host,path; std::string key; };
+struct ReceiveTask { HWND hwnd; std::wstring folder; std::string key; };
 
-static const wchar_t CLASS_NAME[] = L"HamFileNativeWindow";
-static const UINT WM_TRANSFER_DONE = WM_APP + 10;
-static HWND g_octets[4] = {};
-static HWND g_key = nullptr, g_status = nullptr;
-static bool g_busy = false;
-static HBRUSH g_bg = nullptr, g_panel = nullptr, g_edit = nullptr;
-static HBRUSH g_sendBrush = nullptr, g_receiveBrush = nullptr;
-
-struct WorkResult { bool ok; std::wstring message; };
-
-static std::wstring control_text(HWND h) {
-    int n = GetWindowTextLengthW(h);
-    std::wstring s((size_t)n + 1, L'\0');
-    GetWindowTextW(h, &s[0], n + 1);
-    s.resize((size_t)n);
-    return s;
+static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr;
+static std::wstring g_key;
+static std::vector<Contact> g_contacts;
+static bool g_busy=false;
+static HBRUSH g_bg=nullptr,g_card=nullptr,g_white=nullptr,g_teal=nullptr,g_blue=nullptr;
+static std::wstring app_file(const wchar_t* name) {
+    wchar_t p[MAX_PATH]={}; GetModuleFileNameW(nullptr,p,MAX_PATH);
+    std::wstring s(p); size_t n=s.find_last_of(L"\\/");
+    s=n==std::wstring::npos?L".":s.substr(0,n);
+    s+=L"\\"; s+=name; return s;
 }
-static std::string to_utf8(const std::wstring& s) {
-    if (s.empty()) return {};
-    int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, s.c_str(),
-        (int)s.size(), nullptr, 0, nullptr, nullptr);
-    if (n <= 0) return {};
-    std::string out((size_t)n, '\0');
-    if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, s.c_str(),
-        (int)s.size(), &out[0], n, nullptr, nullptr)) return {};
-    return out;
+static std::wstring get_text(HWND h) {
+    int n=GetWindowTextLengthW(h); std::wstring s((size_t)n+1,L'\0');
+    GetWindowTextW(h,&s[0],n+1); s.resize((size_t)n); return s;
 }
-static void set_status(const wchar_t* value) {
-    SetWindowTextW(g_status, value);
+static std::string utf8(const std::wstring& s) {
+    if(s.empty()) return {};
+    int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,s.c_str(),(int)s.size(),nullptr,0,nullptr,nullptr);
+    if(n<=0)return {};
+    std::string o((size_t)n,'\0');
+    if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,s.c_str(),(int)s.size(),&o[0],n,nullptr,nullptr))return {};
+    return o;
 }
-static bool get_host(std::wstring& host) {
-    host.clear();
-    for (int i = 0; i < 4; ++i) {
-        std::wstring part = control_text(g_octets[i]);
-        if (part.empty() || part.size() > 3) return false;
-        for (wchar_t c : part) if (c < L'0' || c > L'9') return false;
-        int value = std::wcstol(part.c_str(), nullptr, 10);
-        if (value < 0 || value > 255) return false;
-        if (i) host += L".";
-        host += std::to_wstring(value);
+static bool parse_ip(const std::wstring& s,std::wstring& normalized) {
+    int parts[4]={}; size_t start=0;
+    for(int i=0;i<4;++i) {
+        size_t end=s.find(L'.',start);
+        if(i<3 && end==std::wstring::npos)return false;
+        if(i==3 && end!=std::wstring::npos)return false;
+        std::wstring p=s.substr(start,(end==std::wstring::npos?s.size():end)-start);
+        if(p.empty()||p.size()>3)return false;
+        for(wchar_t c:p)if(c<L'0'||c>L'9')return false;
+        parts[i]=std::wcstol(p.c_str(),nullptr,10); if(parts[i]>255)return false;
+        start=end==std::wstring::npos?s.size():end+1;
+    }
+    normalized=std::to_wstring(parts[0])+L"."+std::to_wstring(parts[1])+L"."+std::to_wstring(parts[2])+L"."+std::to_wstring(parts[3]);
+    return true;
+}
+static bool current_ip(std::wstring& ip) {
+    ip.clear();
+    for(int i=0;i<4;++i) {
+        std::wstring p=get_text(g_octet[i]); if(p.empty()||p.size()>3)return false;
+        for(wchar_t c:p)if(c<L'0'||c>L'9')return false;
+        int v=std::wcstol(p.c_str(),nullptr,10);if(v>255)return false;
+        if(i)ip+=L"."; ip+=std::to_wstring(v);
     }
     return true;
 }
-static void finish(HWND hwnd, WorkResult* result) {
-    g_busy = false;
-    EnableWindow(GetDlgItem(hwnd, 101), TRUE);
-    EnableWindow(GetDlgItem(hwnd, 102), TRUE);
-    set_status(result->message.c_str());
-    MessageBoxW(hwnd, result->message.c_str(), L"هم‌فایل",
-        result->ok ? MB_OK | MB_ICONINFORMATION : MB_OK | MB_ICONERROR);
-    delete result;
+static void set_ip(const std::wstring& ip) {
+    size_t st=0;
+    for(int i=0;i<4;++i) {
+        size_t en=ip.find(L'.',st); std::wstring p=ip.substr(st,(en==std::wstring::npos?ip.size():en)-st);
+        SetWindowTextW(g_octet[i],p.c_str()); st=en==std::wstring::npos?ip.size():en+1;
+    }
 }
-struct SendTask { HWND hwnd; std::wstring host, path; std::string key; };
+static void set_status(const wchar_t* s){if(g_status)SetWindowTextW(g_status,s);}
+static void load_contacts() {
+    g_contacts.clear(); std::wstring file=app_file(L"HamFile.ini");
+    int count=GetPrivateProfileIntW(L"Contacts",L"Count",0,file.c_str());
+    if(count>200)count=200;
+    for(int i=0;i<count;++i) {
+        wchar_t key[32],name[256],ip[64]; wsprintfW(key,L"C%dName",i);
+        GetPrivateProfileStringW(L"Contacts",key,L"",name,256,file.c_str());
+        wsprintfW(key,L"C%dIP",i);
+        GetPrivateProfileStringW(L"Contacts",key,L"",ip,64,file.c_str());
+        std::wstring norm;
+        if(name[0]&&parse_ip(ip,norm))g_contacts.push_back({name,norm});
+    }
+}
+static void save_contacts() {
+    std::wstring file=app_file(L"HamFile.ini");
+    WritePrivateProfileStringW(L"Contacts",L"Count",std::to_wstring(g_contacts.size()).c_str(),file.c_str());
+    for(size_t i=0;i<g_contacts.size();++i) {
+        wchar_t k[32]; wsprintfW(k,L"C%uName",(unsigned)i);
+        WritePrivateProfileStringW(L"Contacts",k,g_contacts[i].name.c_str(),file.c_str());
+        wsprintfW(k,L"C%uIP",(unsigned)i);
+        WritePrivateProfileStringW(L"Contacts",k,g_contacts[i].ip.c_str(),file.c_str());
+    }
+}
+static HWND label(HWND p,const wchar_t* t,int x,int y,int w,int h) {
+    return CreateWindowExW(0,L"STATIC",t,WS_CHILD|WS_VISIBLE|SS_RIGHT,x,y,w,h,p,nullptr,GetModuleHandleW(nullptr),nullptr);
+}
+static void finish(HWND h,Result* r) {
+    g_busy=false; EnableWindow(GetDlgItem(h,ID_SEND),TRUE);EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);
+    set_status(r->message.c_str());
+    MessageBoxW(h,r->message.c_str(),L"هم‌فایل",r->ok?MB_OK|MB_ICONINFORMATION:MB_OK|MB_ICONERROR);delete r;
+}
 static unsigned __stdcall send_worker(void* raw) {
-    SendTask* task = static_cast<SendTask*>(raw);
-    WorkResult* result = new WorkResult();
-    result->ok = hamfile::send_file(task->host, 45872, task->path, task->key, result->message);
-    if (result->ok) result->message = L"فایل با موفقیت ارسال و توسط مقصد تأیید شد.";
-    PostMessageW(task->hwnd, WM_TRANSFER_DONE, 0, (LPARAM)result);
-    delete task;
-    return 0;
+    SendTask* t=(SendTask*)raw; Result* r=new Result();
+    r->ok=hamfile::send_file(t->host,45872,t->path,t->key,r->message);
+    if(r->ok)r->message=L"فایل با موفقیت ارسال و توسط مقصد تأیید شد.";
+    PostMessageW(t->hwnd,WM_DONE,0,(LPARAM)r);delete t;return 0;
 }
-struct ReceiveTask { HWND hwnd; std::wstring folder; std::string key; };
 static unsigned __stdcall receive_worker(void* raw) {
-    ReceiveTask* task = static_cast<ReceiveTask*>(raw);
-    WorkResult* result = new WorkResult();
-    std::wstring saved;
-    result->ok = hamfile::receive_one(45872, task->folder, task->key, saved, result->message);
-    if (result->ok) result->message = L"دریافت فایل کامل شد:\n" + saved;
-    PostMessageW(task->hwnd, WM_TRANSFER_DONE, 0, (LPARAM)result);
-    delete task;
-    return 0;
+    ReceiveTask* t=(ReceiveTask*)raw;Result* r=new Result();std::wstring saved;
+    r->ok=hamfile::receive_one(45872,t->folder,t->key,saved,r->message);
+    if(r->ok)r->message=L"دریافت فایل کامل شد:\n"+saved;
+    PostMessageW(t->hwnd,WM_DONE,0,(LPARAM)r);delete t;return 0;
 }
-static void start_send(HWND hwnd) {
-    if (g_busy) return;
-    std::wstring host, key_text = control_text(g_key);
-    if (!get_host(host)) {
-        MessageBoxW(hwnd, L"هر چهار بخش IP را با عددی بین ۰ تا ۲۵۵ کامل کنید.",
-            L"بررسی نشانی مقصد", MB_OK | MB_ICONWARNING);
-        return;
-    }
-    if (key_text.size() < 8) {
-        MessageBoxW(hwnd, L"کلید مشترک شبکه باید حداقل ۸ نویسه باشد.",
-            L"بررسی کلید", MB_OK | MB_ICONWARNING);
-        return;
-    }
-    wchar_t path[MAX_PATH] = {};
-    OPENFILENAMEW ofn = {};
-    ofn.lStructSize = sizeof(ofn); ofn.hwndOwner = hwnd;
-    ofn.lpstrFile = path; ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrFilter = L"همه فایل‌ها (*.*)\0*.*\0\0";
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
-    ofn.lpstrTitle = L"انتخاب فایل برای ارسال";
-    if (!GetOpenFileNameW(&ofn)) return;
-    SendTask* task = new SendTask();
-    task->hwnd = hwnd; task->host = host; task->path = path; task->key = to_utf8(key_text);
-    if (task->key.empty()) { delete task; MessageBoxW(hwnd,L"کلید واردشده معتبر نیست.",L"هم‌فایل",MB_OK|MB_ICONERROR); return; }
-    g_busy = true;
-    EnableWindow(GetDlgItem(hwnd,101),FALSE); EnableWindow(GetDlgItem(hwnd,102),FALSE);
-    set_status(L"در حال اتصال به مقصد و ارسال فایل...");
-    uintptr_t thread = _beginthreadex(nullptr,0,send_worker,task,0,nullptr);
-    if (!thread) {
-        delete task; g_busy=false;
-        EnableWindow(GetDlgItem(hwnd,101),TRUE); EnableWindow(GetDlgItem(hwnd,102),TRUE);
-        set_status(L"شروع عملیات ارسال ناموفق بود."); return;
-    }
-    CloseHandle((HANDLE)thread);
+static void start_send(HWND h) {
+    if(g_busy)return;std::wstring host;
+    if(!current_ip(host)){MessageBoxW(h,L"چهار بخش IP را کامل و معتبر وارد کنید.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
+    if(g_key.size()<8){MessageBoxW(h,L"ابتدا کلید مشترک را از تنظیمات وارد کنید (حداقل ۸ نویسه).",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
+    wchar_t path[MAX_PATH]={};OPENFILENAMEW ofn={};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=h;
+    ofn.lpstrFile=path;ofn.nMaxFile=MAX_PATH;ofn.lpstrFilter=L"همه فایل‌ها (*.*)\0*.*\0\0";
+    ofn.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST;ofn.lpstrTitle=L"انتخاب فایل برای ارسال";
+    if(!GetOpenFileNameW(&ofn))return;
+    SendTask* t=new SendTask();t->hwnd=h;t->host=host;t->path=path;t->key=utf8(g_key);
+    if(t->key.empty()){delete t;return;}
+    g_busy=true;EnableWindow(GetDlgItem(h,ID_SEND),FALSE);EnableWindow(GetDlgItem(h,ID_RECEIVE),FALSE);
+    set_status(L"در حال اتصال و ارسال فایل...");
+    uintptr_t th=_beginthreadex(nullptr,0,send_worker,t,0,nullptr);
+    if(!th){delete t;g_busy=false;EnableWindow(GetDlgItem(h,ID_SEND),TRUE);EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);set_status(L"شروع ارسال ناموفق بود.");}
+    else CloseHandle((HANDLE)th);
 }
-static void start_receive(HWND hwnd) {
-    if (g_busy) return;
-    std::wstring key_text = control_text(g_key);
-    if (key_text.size() < 8) {
-        MessageBoxW(hwnd,L"ابتدا کلید مشترک شبکه را وارد کنید (حداقل ۸ نویسه).",
-            L"بررسی کلید",MB_OK|MB_ICONWARNING); return;
-    }
-    wchar_t folder[MAX_PATH] = {};
-    GetModuleFileNameW(nullptr,folder,MAX_PATH);
-    std::wstring dir(folder);
-    size_t slash=dir.find_last_of(L"\\/");
-    dir=slash==std::wstring::npos?L".":dir.substr(0,slash);
-    dir+=L"\\Received";
-    ReceiveTask* task=new ReceiveTask();
-    task->hwnd=hwnd; task->folder=dir; task->key=to_utf8(key_text);
-    if(task->key.empty()){delete task;MessageBoxW(hwnd,L"کلید واردشده معتبر نیست.",L"هم‌فایل",MB_OK|MB_ICONERROR);return;}
-    g_busy=true;
-    EnableWindow(GetDlgItem(hwnd,101),FALSE); EnableWindow(GetDlgItem(hwnd,102),FALSE);
-    set_status(L"دریافت فعال است؛ منتظر اتصال و دریافت فایل...");
-    uintptr_t thread=_beginthreadex(nullptr,0,receive_worker,task,0,nullptr);
-    if(!thread){
-        delete task;g_busy=false;
-        EnableWindow(GetDlgItem(hwnd,101),TRUE);EnableWindow(GetDlgItem(hwnd,102),TRUE);
-        set_status(L"شروع حالت دریافت ناموفق بود.");return;
-    }
-    CloseHandle((HANDLE)thread);
+static void start_receive(HWND h) {
+    if(g_busy)return;if(g_key.size()<8){MessageBoxW(h,L"ابتدا کلید مشترک را در تنظیمات وارد کنید.",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
+    std::wstring folder=app_file(L"Received");
+    CreateDirectoryW(folder.c_str(),nullptr);
+    ReceiveTask* t=new ReceiveTask();t->hwnd=h;t->folder=folder;t->key=utf8(g_key);
+    g_busy=true;EnableWindow(GetDlgItem(h,ID_SEND),FALSE);EnableWindow(GetDlgItem(h,ID_RECEIVE),FALSE);
+    set_status(L"دریافت فعال است؛ منتظر فایل...");
+    uintptr_t th=_beginthreadex(nullptr,0,receive_worker,t,0,nullptr);
+    if(!th){delete t;g_busy=false;EnableWindow(GetDlgItem(h,ID_SEND),TRUE);EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);set_status(L"شروع دریافت ناموفق بود.");}
+    else CloseHandle((HANDLE)th);
 }
-static HWND add_label(HWND parent,const wchar_t* text,int x,int y,int w,int h,int id=0) {
-    return CreateWindowExW(0,L"STATIC",text,WS_CHILD|WS_VISIBLE|SS_RIGHT,
-        x,y,w,h,parent,(HMENU)(INT_PTR)id,GetModuleHandleW(nullptr),nullptr);
+static void refresh_book(HWND h) {
+    HWND list=GetDlgItem(h,ID_CONTACTS);SendMessageW(list,LB_RESETCONTENT,0,0);
+    for(const auto& c:g_contacts){std::wstring s=c.name+L"   —   "+c.ip;SendMessageW(list,LB_ADDSTRING,0,(LPARAM)s.c_str());}
 }
-static LRESULT CALLBACK WindowProc(HWND hwnd,UINT message,WPARAM wParam,LPARAM lParam) {
-    switch(message) {
-    case WM_CREATE: {
-        g_bg=CreateSolidBrush(RGB(17,27,48));
-        g_panel=CreateSolidBrush(RGB(29,43,68));
-        g_edit=CreateSolidBrush(RGB(239,245,252));
-        g_sendBrush=CreateSolidBrush(RGB(0,151,136));
-        g_receiveBrush=CreateSolidBrush(RGB(52,112,190));
-        HFONT font=CreateFontW(20,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Tahoma");
-        HFONT titleFont=CreateFontW(30,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
-            OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Tahoma");
-        HWND title=CreateWindowExW(0,L"STATIC",L"هم‌فایل",WS_CHILD|WS_VISIBLE|SS_RIGHT,
-            420,24,220,44,hwnd,nullptr,nullptr,nullptr);
-        SendMessageW(title,WM_SETFONT,(WPARAM)titleFont,TRUE);
-        HWND subtitle=add_label(hwnd,L"ارسال و دریافت سریع در شبکه داخلی",350,70,290,28);
-        SendMessageW(subtitle,WM_SETFONT,(WPARAM)font,TRUE);
-        // Main cards
-        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_LEFT,
-            35,120,610,145,hwnd,(HMENU)300,nullptr,nullptr);
-        add_label(hwnd,L"نشانی IP مقصد",440,132,185,28);
-        const int xs[4]={390,300,210,120};
-        for(int i=0;i<4;++i) {
-            g_octets[i]=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",
-                i==0?L"10":i==1?L"102":i==2?L"62":L"99",
-                WS_CHILD|WS_VISIBLE|ES_CENTER|ES_NUMBER|ES_AUTOHSCROLL,
-                xs[i],174,64,38,hwnd,(HMENU)(INT_PTR)(210+i),nullptr,nullptr);
-            SendMessageW(g_octets[i],EM_SETLIMITTEXT,3,0);
-            SendMessageW(g_octets[i],WM_SETFONT,(WPARAM)font,TRUE);
-            if(i<3) {
-                HWND dot=CreateWindowExW(0,L"STATIC",L".",WS_CHILD|WS_VISIBLE|SS_CENTER,
-                    xs[i]-27,174,20,38,hwnd,nullptr,nullptr,nullptr);
-                SendMessageW(dot,WM_SETFONT,(WPARAM)titleFont,TRUE);
-            }
+static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
+    switch(m) {
+    case WM_CREATE:
+        label(h,L"دفترچه مخاطبان",190,12,260,28);
+        CreateWindowExW(WS_EX_CLIENTEDGE,L"LISTBOX",L"",WS_CHILD|WS_VISIBLE|WS_VSCROLL|LBS_NOTIFY,
+            25,48,410,175,h,(HMENU)ID_CONTACTS,nullptr,nullptr);
+        label(h,L"نام همکار",365,235,80,24);
+        CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,
+            245,263,200,28,h,(HMENU)ID_NAME,nullptr,nullptr);
+        label(h,L"IP همکار",145,235,80,24);
+        CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,
+            25,263,200,28,h,(HMENU)ID_CONTACT_IP,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"افزودن",WS_CHILD|WS_VISIBLE,335,310,110,34,h,(HMENU)ID_ADD,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"حذف",WS_CHILD|WS_VISIBLE,205,310,110,34,h,(HMENU)ID_DELETE,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"انتخاب مقصد",WS_CHILD|WS_VISIBLE,25,310,160,34,h,(HMENU)ID_USE,nullptr,nullptr);
+        refresh_book(h);return 0;
+    case WM_COMMAND:
+        if(LOWORD(w)==ID_ADD) {
+            std::wstring name=get_text(GetDlgItem(h,ID_NAME)),ip,norm;
+            if(name.empty()||!parse_ip(get_text(GetDlgItem(h,ID_CONTACT_IP)),norm)){MessageBoxW(h,L"نام و IP معتبر را وارد کنید.",L"دفترچه",MB_OK|MB_ICONWARNING);return 0;}
+            g_contacts.push_back({name,norm});save_contacts();refresh_book(h);SetWindowTextW(GetDlgItem(h,ID_NAME),L"");SetWindowTextW(GetDlgItem(h,ID_CONTACT_IP),L"");return 0;
         }
-        HWND hint=add_label(hwnd,L"هر کادر یک بخش از IP است؛ نمونه: 10 . 102 . 62 . 99",90,222,535,24);
-        SendMessageW(hint,WM_SETFONT,(WPARAM)font,TRUE);
-        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_LEFT,
-            35,282,610,105,hwnd,(HMENU)301,nullptr,nullptr);
-        add_label(hwnd,L"کلید مشترک شبکه",440,292,185,26);
-        g_key=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",
-            WS_CHILD|WS_VISIBLE|ES_PASSWORD|ES_AUTOHSCROLL,
-            85,326,540,32,hwnd,(HMENU)202,nullptr,nullptr);
-        SendMessageW(g_key,EM_SETLIMITTEXT,128,0);
-        SendMessageW(g_key,WM_SETFONT,(WPARAM)font,TRUE);
-        HWND send=CreateWindowExW(0,L"BUTTON",L"ارسال فایل",
-            WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,350,405,275,48,hwnd,(HMENU)101,nullptr,nullptr);
-        HWND receive=CreateWindowExW(0,L"BUTTON",L"فعال‌کردن دریافت",
-            WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,85,405,245,48,hwnd,(HMENU)102,nullptr,nullptr);
-        SendMessageW(send,WM_SETFONT,(WPARAM)font,TRUE);
-        SendMessageW(receive,WM_SETFONT,(WPARAM)font,TRUE);
-        g_status=CreateWindowExW(0,L"STATIC",L"● آماده به کار",
-            WS_CHILD|WS_VISIBLE|SS_RIGHT,45,466,590,28,hwnd,(HMENU)203,nullptr,nullptr);
-        SendMessageW(g_status,WM_SETFONT,(WPARAM)font,TRUE);
+        if(LOWORD(w)==ID_DELETE) {
+            int i=(int)SendDlgItemMessageW(h,ID_CONTACTS,LB_GETCURSEL,0,0);
+            if(i!=LB_ERR){g_contacts.erase(g_contacts.begin()+i);save_contacts();refresh_book(h);}return 0;
+        }
+        if(LOWORD(w)==ID_USE) {
+            int i=(int)SendDlgItemMessageW(h,ID_CONTACTS,LB_GETCURSEL,0,0);
+            if(i!=LB_ERR){set_ip(g_contacts[i].ip);DestroyWindow(h);g_book=nullptr;}return 0;
+        }
         return 0;
+    case WM_CLOSE:DestroyWindow(h);g_book=nullptr;return 0;
+    }
+    return DefWindowProcW(h,m,w,l);
+}
+static LRESULT CALLBACK SettingsProc(HWND h,UINT m,WPARAM w,LPARAM l) {
+    switch(m) {
+    case WM_CREATE:
+        label(h,L"تنظیمات اتصال",160,18,240,30);
+        label(h,L"کلید مشترک شبکه (حداقل ۸ نویسه)",145,68,270,24);
+        CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",g_key.c_str(),WS_CHILD|WS_VISIBLE|ES_PASSWORD|ES_AUTOHSCROLL,
+            35,100,380,32,h,(HMENU)ID_KEY,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"ذخیره",WS_CHILD|WS_VISIBLE,245,155,170,38,h,(HMENU)ID_SAVE_KEY,nullptr,nullptr);
+        CreateWindowExW(0,L"BUTTON",L"بستن",WS_CHILD|WS_VISIBLE,35,155,170,38,h,(HMENU)IDOK,nullptr,nullptr);return 0;
+    case WM_COMMAND:
+        if(LOWORD(w)==ID_SAVE_KEY){g_key=get_text(GetDlgItem(h,ID_KEY));if(g_key.size()<8){MessageBoxW(h,L"کلید باید حداقل ۸ نویسه باشد.",L"تنظیمات",MB_OK|MB_ICONWARNING);return 0;}MessageBoxW(h,L"کلید برای این اجرا ذخیره شد.",L"تنظیمات",MB_OK|MB_ICONINFORMATION);DestroyWindow(h);g_settings=nullptr;return 0;}
+        if(LOWORD(w)==IDOK){DestroyWindow(h);g_settings=nullptr;return 0;}return 0;
+    case WM_CLOSE:DestroyWindow(h);g_settings=nullptr;return 0;
+    }
+    return DefWindowProcW(h,m,w,l);
+}
+static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
+    switch(m) {
+    case WM_CREATE: {
+        g_bg=CreateSolidBrush(RGB(16,27,46));g_card=CreateSolidBrush(RGB(31,48,72));
+        g_white=CreateSolidBrush(RGB(242,247,252));g_teal=CreateSolidBrush(RGB(0,145,132));g_blue=CreateSolidBrush(RGB(48,112,190));
+        HFONT f=CreateFontW(18,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Tahoma");
+        HFONT big=CreateFontW(28,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Tahoma");
+        HWND t=label(h,L"هم‌فایل",470,18,190,42);SendMessageW(t,WM_SETFONT,(WPARAM)big,TRUE);
+        HWND sub=label(h,L"انتقال فایل در شبکه داخلی",390,57,270,25);SendMessageW(sub,WM_SETFONT,(WPARAM)f,TRUE);
+        // Two compact functional sections on one page
+        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,30,100,640,155,h,(HMENU)500,nullptr,nullptr);
+        HWND sendTitle=label(h,L"ارسال فایل",525,110,125,27);SendMessageW(sendTitle,WM_SETFONT,(WPARAM)f,TRUE);
+        label(h,L"IP مقصد",565,151,85,25);
+        const int x[4]={470,390,310,230};
+        for(int i=0;i<4;++i){
+            g_octet[i]=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",i==0?L"10":i==1?L"102":i==2?L"62":L"99",
+                WS_CHILD|WS_VISIBLE|ES_CENTER|ES_NUMBER|ES_AUTOHSCROLL,x[i],181,58,34,h,(HMENU)(INT_PTR)(210+i),nullptr,nullptr);
+            SendMessageW(g_octet[i],EM_SETLIMITTEXT,3,0);SendMessageW(g_octet[i],WM_SETFONT,(WPARAM)f,TRUE);
+            if(i<3){HWND dot=CreateWindowExW(0,L"STATIC",L".",WS_CHILD|WS_VISIBLE|SS_CENTER,x[i]-20,181,16,34,h,nullptr,nullptr,nullptr);SendMessageW(dot,WM_SETFONT,(WPARAM)big,TRUE);}
+        }
+        HWND book=CreateWindowExW(0,L"BUTTON",L"▤",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,155,181,58,34,h,(HMENU)ID_BOOK,nullptr,nullptr);
+        SendMessageW(book,WM_SETFONT,(WPARAM)big,TRUE);
+        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,30,275,640,115,h,(HMENU)501,nullptr,nullptr);
+        HWND receiveTitle=label(h,L"دریافت فایل",525,286,125,27);SendMessageW(receiveTitle,WM_SETFONT,(WPARAM)f,TRUE);
+        HWND send=CreateWindowExW(0,L"BUTTON",L"انتخاب فایل و ارسال",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,365,330,285,44,h,(HMENU)ID_SEND,nullptr,nullptr);
+        HWND receive=CreateWindowExW(0,L"BUTTON",L"فعال‌کردن دریافت",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,55,330,285,44,h,(HMENU)ID_RECEIVE,nullptr,nullptr);
+        SendMessageW(send,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(receive,WM_SETFONT,(WPARAM)f,TRUE);
+        g_status=CreateWindowExW(0,L"STATIC",L"● آماده به کار",WS_CHILD|WS_VISIBLE|SS_RIGHT,105,415,550,28,h,(HMENU)502,nullptr,nullptr);SendMessageW(g_status,WM_SETFONT,(WPARAM)f,TRUE);
+        HWND gear=CreateWindowExW(0,L"BUTTON",L"⚙",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,25,405,58,48,h,(HMENU)ID_SETTINGS,nullptr,nullptr);
+        SendMessageW(gear,WM_SETFONT,(WPARAM)big,TRUE);return 0;
     }
     case WM_COMMAND:
-        if(LOWORD(wParam)==101){start_send(hwnd);return 0;}
-        if(LOWORD(wParam)==102){start_receive(hwnd);return 0;}
-        if(HIWORD(wParam)==EN_CHANGE && LOWORD(wParam)>=210 && LOWORD(wParam)<=212) {
-            HWND current=(HWND)lParam;
-            if(GetWindowTextLengthW(current)==3) {
-                int next=LOWORD(wParam)-209;
-                SetFocus(g_octets[next]);
-                SendMessageW(g_octets[next],EM_SETSEL,0,-1);
-            }
+        if(LOWORD(w)==ID_SEND){start_send(h);return 0;}
+        if(LOWORD(w)==ID_RECEIVE){start_receive(h);return 0;}
+        if(LOWORD(w)==ID_BOOK){
+            if(!g_book){g_book=CreateWindowExW(WS_EX_DLGMODALFRAME,BOOK_CLASS,L"دفترچه IP",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,
+                CW_USEDEFAULT,CW_USEDEFAULT,475,400,h,nullptr,GetModuleHandleW(nullptr),nullptr);ShowWindow(g_book,SW_SHOW);}
             return 0;
         }
-        return 0;
-    case WM_CTLCOLORSTATIC: {
-        HDC dc=(HDC)wParam;
-        SetTextColor(dc,RGB(232,240,250));
-        if(GetDlgCtrlID((HWND)lParam)==300 || GetDlgCtrlID((HWND)lParam)==301) {
-            SetBkColor(dc,RGB(29,43,68));
-            return (LRESULT)g_panel;
+        if(LOWORD(w)==ID_SETTINGS){
+            if(!g_settings){g_settings=CreateWindowExW(WS_EX_DLGMODALFRAME,SETTINGS_CLASS,L"تنظیمات",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,
+                CW_USEDEFAULT,CW_USEDEFAULT,465,255,h,nullptr,GetModuleHandleW(nullptr),nullptr);ShowWindow(g_settings,SW_SHOW);}
+            return 0;
         }
-        SetBkColor(dc,RGB(17,27,48));
-        return (LRESULT)g_bg;
+        if(HIWORD(w)==EN_CHANGE && LOWORD(w)>=210 && LOWORD(w)<=212 && GetWindowTextLengthW((HWND)l)==3){
+            int n=LOWORD(w)-209;SetFocus(g_octet[n]);SendMessageW(g_octet[n],EM_SETSEL,0,-1);return 0;
+        }
+        return 0;
+    case WM_CTLCOLORSTATIC:{
+        HDC dc=(HDC)w;HWND c=(HWND)l;SetTextColor(dc,RGB(235,242,250));
+        if(GetDlgCtrlID(c)==500||GetDlgCtrlID(c)==501){SetBkColor(dc,RGB(31,48,72));return (LRESULT)g_card;}
+        SetBkColor(dc,RGB(16,27,46));return (LRESULT)g_bg;
     }
-    case WM_CTLCOLOREDIT: {
-        HDC dc=(HDC)wParam;
-        SetTextColor(dc,RGB(22,35,55));
-        SetBkColor(dc,RGB(239,245,252));
-        return (LRESULT)g_edit;
+    case WM_CTLCOLOREDIT:{HDC dc=(HDC)w;SetTextColor(dc,RGB(20,35,55));SetBkColor(dc,RGB(242,247,252));return (LRESULT)g_white;}
+    case WM_CTLCOLORBTN:{
+        HDC dc=(HDC)w;HWND c=(HWND)l;SetTextColor(dc,RGB(255,255,255));
+        if(GetDlgCtrlID(c)==ID_SEND){SetBkColor(dc,RGB(0,145,132));return (LRESULT)g_teal;}
+        SetBkColor(dc,RGB(48,112,190));return (LRESULT)g_blue;
     }
-    case WM_CTLCOLORBTN: {
-        HDC dc=(HDC)wParam;
-        HWND button=(HWND)lParam;
-        if(GetDlgCtrlID(button)==101){SetTextColor(dc,RGB(255,255,255));SetBkColor(dc,RGB(0,151,136));return (LRESULT)g_sendBrush;}
-        SetTextColor(dc,RGB(255,255,255));SetBkColor(dc,RGB(52,112,190));return (LRESULT)g_receiveBrush;
-    }
-    case WM_ERASEBKGND: {
-        RECT r;GetClientRect(hwnd,&r);FillRect((HDC)wParam,&r,g_bg);return 1;
-    }
-    case WM_TRANSFER_DONE:
-        finish(hwnd,reinterpret_cast<WorkResult*>(lParam));return 0;
+    case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)w,&r,g_bg);return 1;}
+    case WM_DONE:finish(h,(Result*)l);return 0;
     case WM_DESTROY:
-        if(g_bg)DeleteObject(g_bg);if(g_panel)DeleteObject(g_panel);if(g_edit)DeleteObject(g_edit);
-        if(g_sendBrush)DeleteObject(g_sendBrush);if(g_receiveBrush)DeleteObject(g_receiveBrush);
+        if(g_bg)DeleteObject(g_bg);if(g_card)DeleteObject(g_card);if(g_white)DeleteObject(g_white);if(g_teal)DeleteObject(g_teal);if(g_blue)DeleteObject(g_blue);
         PostQuitMessage(0);return 0;
     }
-    return DefWindowProcW(hwnd,message,wParam,lParam);
+    return DefWindowProcW(h,m,w,l);
 }
-int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int showCommand) {
-    INITCOMMONCONTROLSEX controls={sizeof(controls),ICC_PROGRESS_CLASS};
-    InitCommonControlsEx(&controls);
-    WNDCLASSW wc={};
-    wc.lpfnWndProc=WindowProc;wc.hInstance=instance;wc.lpszClassName=CLASS_NAME;
-    wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=nullptr;
-    wc.hIcon=LoadIconW(nullptr,IDI_APPLICATION);
-    if(!RegisterClassW(&wc))return 1;
-    HWND hwnd=CreateWindowExW(0,CLASS_NAME,L"HamFile | هم‌فایل",
-        WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
-        CW_USEDEFAULT,CW_USEDEFAULT,700,555,nullptr,nullptr,instance,nullptr);
-    if(!hwnd)return 2;
-    ShowWindow(hwnd,showCommand);UpdateWindow(hwnd);
-    MSG msg={};
-    while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
-    return (int)msg.wParam;
+int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
+    WNDCLASSW c={};c.hInstance=inst;c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
+    c.lpfnWndProc=MainProc;c.lpszClassName=MAIN_CLASS;if(!RegisterClassW(&c))return 1;
+    c.lpfnWndProc=BookProc;c.lpszClassName=BOOK_CLASS;if(!RegisterClassW(&c))return 2;
+    c.lpfnWndProc=SettingsProc;c.lpszClassName=SETTINGS_CLASS;if(!RegisterClassW(&c))return 3;
+    load_contacts();
+    HWND h=CreateWindowExW(0,MAIN_CLASS,L"HamFile | هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
+        CW_USEDEFAULT,CW_USEDEFAULT,710,500,nullptr,nullptr,inst,nullptr);
+    if(!h)return 4;ShowWindow(h,show);UpdateWindow(h);
+    MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }

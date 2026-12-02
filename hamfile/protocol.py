@@ -62,10 +62,15 @@ def file_hash(path):
     return digest.hexdigest()
 
 
-def send_file(sock, path):
+def send_file(sock, path, progress=None):
+    total = os.path.getsize(path)
+    sent = 0
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(CHUNK), b""):
             sock.sendall(chunk)
+            sent += len(chunk)
+            if progress:
+                progress(sent, total)
 
 
 def receive_file(sock, path, size):

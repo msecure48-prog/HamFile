@@ -20,13 +20,9 @@ DB_FILE = DATA_DIR / "history.sqlite3"
 
 
 def load_config():
-    cfg = {
-        "port": PORT_DEFAULT,
-        "receive_dir": str(Path.home() / "HamFile-Received"),
-        "shared_secret": "",
-        "allowed_senders": "",
-        "max_file_mb": 1024,
-    }
+    cfg = {"port": PORT_DEFAULT, "receive_dir": str(Path.home() / "HamFile-Received"),
+           "shared_secret": "", "allowed_senders": "10.102.62.0/24,10.102.162.0/24",
+           "max_file_mb": 1024, "contacts": []}
     try:
         if CONFIG_FILE.exists():
             saved = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
@@ -34,6 +30,8 @@ def load_config():
                 cfg.update(saved)
     except (OSError, ValueError):
         pass
+    if not isinstance(cfg.get("contacts"), list):
+        cfg["contacts"] = []
     save_config(cfg)
     return cfg
 
@@ -48,11 +46,9 @@ def save_config(cfg):
 def init_db():
     with sqlite3.connect(str(DB_FILE)) as con:
         con.execute("""CREATE TABLE IF NOT EXISTS transfers (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             direction TEXT NOT NULL, peer TEXT NOT NULL, filename TEXT NOT NULL,
-            size INTEGER NOT NULL, status TEXT NOT NULL, detail TEXT NOT NULL DEFAULT ''
-        )""")
+            size INTEGER NOT NULL, status TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '')""")
 
 
 def add_history(direction, peer, filename, size, status, detail=""):

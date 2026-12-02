@@ -300,7 +300,7 @@ bool receive_one(unsigned short port, const std::wstring& destination_folder,
     }
     int peer_len_w=MultiByteToWideChar(CP_UTF8,0,peer_text,-1,nullptr,0);
     if(peer_len_w<=1) { error=L"تبدیل نشانی فرستنده ناموفق بود."; return false; }
-    std::wstring peer_ip((size_t)peer_len_w,L'\\0');
+    std::wstring peer_ip((size_t)peer_len_w,L'\0');
     if(!MultiByteToWideChar(CP_UTF8,0,peer_text,-1,&peer_ip[0],peer_len_w)) {
         error=L"تبدیل نشانی فرستنده ناموفق بود."; return false;
     }

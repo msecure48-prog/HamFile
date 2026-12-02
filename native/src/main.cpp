@@ -18,12 +18,13 @@ static const wchar_t BOOK_CLASS[]=L"HamFileBook";
 static const wchar_t SETTINGS_CLASS[]=L"HamFileSettings";
 static const UINT WM_DONE=WM_APP+10;
 static const UINT WM_PROGRESS=WM_APP+11;
+static const UINT WM_FILE_RECEIVED=WM_APP+12;
 enum { ID_SEND=101, ID_RECEIVE=102, ID_BOOK=103, ID_SETTINGS=104,
        ID_KEY=201, ID_SAVE_KEY=202, ID_PORT=203, ID_FOLDER=204, ID_ALLOWED=205, ID_BROWSE_FOLDER=206, ID_LOGIN_EDIT=401, ID_LOGIN_ENTER=402, ID_CONTACTS=301, ID_NAME=302,
        ID_CONTACT_IP=303, ID_ADD=304, ID_DELETE=305, ID_USE=306 };
 struct Contact { std::wstring name, ip; };
 struct Result { bool ok; std::wstring message; };
-struct SendTask { HWND hwnd; std::wstring host,path; std::string key; unsigned short port; };
+struct SendTask { HWND hwnd; std::wstring host; std::vector<std::wstring> paths; std::string key; unsigned short port; };
 struct ReceiveTask { HWND hwnd; std::wstring folder; std::string key,allowed; unsigned short port; };
 struct ProgressUpdate { uint64_t sent, total; };
 
@@ -35,6 +36,8 @@ static std::wstring g_key,g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,1
 static unsigned short g_port=45872;
 static std::vector<Contact> g_contacts;
 static bool g_busy=false;
+static bool g_receiving=false;
+static volatile LONG g_stop_receive=0;
 static HBRUSH g_bg=nullptr,g_card=nullptr,g_white=nullptr,g_teal=nullptr,g_blue=nullptr;
 static std::wstring app_file(const wchar_t* name) {
     wchar_t p[MAX_PATH]={}; GetModuleFileNameW(nullptr,p,MAX_PATH);
@@ -130,34 +133,52 @@ static void finish(HWND h,Result* r) {
 }
 static unsigned __stdcall send_worker(void* raw) {
     SendTask* t=(SendTask*)raw; Result* r=new Result();
-    r->ok=hamfile::send_file(t->host,t->port,t->path,t->key,r->message,
-        [h=t->hwnd](uint64_t sent,uint64_t total) {
-            ProgressUpdate* p=new ProgressUpdate{sent,total};
-            if(!PostMessageW(h,WM_PROGRESS,0,(LPARAM)p)) delete p;
-        });
-    if(r->ok)r->message=L"فایل با موفقیت ارسال و توسط مقصد تأیید شد.";
+    r->ok=true;
+    for(size_t i=0;i<t->paths.size();++i) {
+        std::wstring error;
+        bool ok=hamfile::send_file(t->host,t->port,t->paths[i],t->key,error,
+            [h=t->hwnd](uint64_t sent,uint64_t total) {
+                ProgressUpdate* p=new ProgressUpdate{sent,total};
+                if(!PostMessageW(h,WM_PROGRESS,0,(LPARAM)p)) delete p;
+            });
+        if(!ok) { r->ok=false; r->message=L"ارسال ناموفق بود: "+t->paths[i]+L"\n"+error; break; }
+    }
+    if(r->ok)r->message=L"همه "+std::to_wstring(t->paths.size())+L" فایل با موفقیت ارسال شدند.";
     PostMessageW(t->hwnd,WM_DONE,0,(LPARAM)r);delete t;return 0;
 }
 static unsigned __stdcall receive_worker(void* raw) {
-    ReceiveTask* t=(ReceiveTask*)raw;Result* r=new Result();std::wstring saved;
-    r->ok=hamfile::receive_one(t->port,t->folder,t->key,t->allowed,saved,r->message);
-    if(r->ok)r->message=L"دریافت فایل کامل شد:\n"+saved;
-    PostMessageW(t->hwnd,WM_DONE,0,(LPARAM)r);delete t;return 0;
+    ReceiveTask* t=(ReceiveTask*)raw;Result* r=new Result();unsigned count=0;r->ok=true;
+    while(InterlockedCompareExchange(&g_stop_receive,0,0)==0) {
+        std::wstring saved,error;
+        bool ok=hamfile::receive_one(t->port,t->folder,t->key,t->allowed,saved,error,
+            [](){return InterlockedCompareExchange(&g_stop_receive,0,0)!=0;});
+        if(ok) {
+            ++count; std::wstring* p=new std::wstring(saved);
+            if(!PostMessageW(t->hwnd,WM_FILE_RECEIVED,0,(LPARAM)p)) delete p;
+            continue;
+        }
+        if(InterlockedCompareExchange(&g_stop_receive,0,0)!=0) break;
+        r->ok=false;r->message=error;break;
+    }
+    if(r->ok)r->message=L"دریافت متوقف شد؛ تعداد فایل‌های دریافت‌شده: "+std::to_wstring(count);
+    g_receiving=false;PostMessageW(t->hwnd,WM_DONE,0,(LPARAM)r);delete t;return 0;
 }
 static void start_send(HWND h) {
     if(g_busy)return;std::wstring host;
     if(!current_ip(host)){MessageBoxW(h,L"چهار بخش IP را کامل و معتبر وارد کنید.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
     if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید (حداقل ۱۶ نویسه).",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
-    wchar_t path[MAX_PATH]={};OPENFILENAMEW ofn={};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=h;
-    ofn.lpstrFile=path;ofn.nMaxFile=MAX_PATH;ofn.lpstrFilter=L"همه فایل‌ها (*.*)\0*.*\0\0";
-    ofn.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST;ofn.lpstrTitle=L"انتخاب فایل برای ارسال";
+    std::vector<wchar_t> buffer(32768,L'\\0');OPENFILENAMEW ofn={};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=h;
+    ofn.lpstrFile=buffer.data();ofn.nMaxFile=(DWORD)buffer.size();ofn.lpstrFilter=L"همه فایل‌ها (*.*)\\0*.*\\0\\0";
+    ofn.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_ALLOWMULTISELECT|OFN_EXPLORER;ofn.lpstrTitle=L"انتخاب یک یا چند فایل برای ارسال";
     if(!GetOpenFileNameW(&ofn))return;
-    g_selected_path=path;
-    if(g_file_info) {
-        std::wstring display=L"فایل انتخاب‌شده: "+g_selected_path;
-        SetWindowTextW(g_file_info,display.c_str());
-    }
-    SendTask* t=new SendTask();t->hwnd=h;t->host=host;t->path=path;t->key=utf8(g_key);t->port=g_port;
+    std::vector<std::wstring> paths;wchar_t* p=buffer.data();std::wstring first=p;p+=first.size()+1;
+    if(*p==L'\\0')paths.push_back(first);
+    else {while(*p){paths.push_back(first+L"\\\\"+p);p+=wcslen(p)+1;}}
+    if(paths.empty())return;
+    g_selected_path=paths.front();
+    if(g_file_info) {std::wstring display=L"تعداد فایل انتخاب‌شده: "+std::to_wstring(paths.size())+L" | "+g_selected_path;
+        if(paths.size()>1)display+=L" و "+std::to_wstring(paths.size()-1)+L" فایل دیگر";SetWindowTextW(g_file_info,display.c_str());}
+    SendTask* t=new SendTask();t->hwnd=h;t->host=host;t->paths=paths;t->key=utf8(g_key);t->port=g_port;
     if(t->key.empty()){delete t;return;}
     g_busy=true;EnableWindow(GetDlgItem(h,ID_SEND),FALSE);EnableWindow(GetDlgItem(h,ID_RECEIVE),FALSE);
     set_status(L"در حال اتصال و ارسال فایل...");
@@ -167,15 +188,14 @@ static void start_send(HWND h) {
     else CloseHandle((HANDLE)th);
 }
 static void start_receive(HWND h) {
-    if(g_busy)return;
+    if(g_receiving){InterlockedExchange(&g_stop_receive,1);set_status(L"در حال توقف دریافت...");EnableWindow(GetDlgItem(h,ID_RECEIVE),FALSE);return;}
     if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید.",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
-    std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;
-    CreateDirectoryW(folder.c_str(),nullptr);
+    std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;CreateDirectoryW(folder.c_str(),nullptr);
     ReceiveTask* t=new ReceiveTask();t->hwnd=h;t->folder=folder;t->key=utf8(g_key);t->allowed=utf8(g_allowed_senders);t->port=g_port;
-    g_busy=true;EnableWindow(GetDlgItem(h,ID_SEND),FALSE);EnableWindow(GetDlgItem(h,ID_RECEIVE),FALSE);
+    InterlockedExchange(&g_stop_receive,0);g_receiving=true;SetWindowTextW(GetDlgItem(h,ID_RECEIVE),L"توقف دریافت");
     set_status(L"دریافت فعال است؛ منتظر فایل...");
     uintptr_t th=_beginthreadex(nullptr,0,receive_worker,t,0,nullptr);
-    if(!th){delete t;g_busy=false;EnableWindow(GetDlgItem(h,ID_SEND),TRUE);EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);set_status(L"شروع دریافت ناموفق بود.");}
+    if(!th){delete t;g_receiving=false;EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);SetWindowTextW(GetDlgItem(h,ID_RECEIVE),L"فعال‌کردن دریافت");set_status(L"شروع دریافت ناموفق بود.");}
     else CloseHandle((HANDLE)th);
 }
 static void refresh_book(HWND h) {
@@ -353,6 +373,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)w,&r,g_bg);return 1;}
     case WM_DONE:finish(h,(Result*)l);return 0;
     case WM_PROGRESS:{ProgressUpdate* p=(ProgressUpdate*)l;if(p){int v=p->total? (int)(((double)p->sent*1000.0)/(double)p->total):1000;SendMessageW(g_progress,PBM_SETPOS,v,0);delete p;}return 0;}
+    case WM_FILE_RECEIVED:{std::wstring* p=(std::wstring*)l;if(p){set_status((L"فایل دریافت شد: "+*p).c_str());MessageBeep(MB_ICONASTERISK);delete p;}return 0;}
     case WM_DESTROY:
         if(g_bg)DeleteObject(g_bg);if(g_card)DeleteObject(g_card);if(g_white)DeleteObject(g_white);if(g_teal)DeleteObject(g_teal);if(g_blue)DeleteObject(g_blue);
         PostQuitMessage(0);return 0;

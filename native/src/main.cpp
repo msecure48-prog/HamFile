@@ -28,7 +28,8 @@ struct ProgressUpdate { uint64_t sent, total; };
 
 static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr,g_file_info=nullptr,g_progress=nullptr;
 static std::wstring g_selected_path;
-static std::wstring g_key,g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";\nstatic unsigned short g_port=45872;
+static std::wstring g_key,g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";
+static unsigned short g_port=45872;
 static std::vector<Contact> g_contacts;
 static bool g_busy=false;
 static HBRUSH g_bg=nullptr,g_card=nullptr,g_white=nullptr,g_teal=nullptr,g_blue=nullptr;
@@ -96,7 +97,17 @@ static void load_contacts() {
         if(name[0]&&parse_ip(ip,norm))g_contacts.push_back({name,norm});
     }
 }
-static void load_settings() {\n    std::wstring file=app_file(L"HamFile.ini");\n    int p=GetPrivateProfileIntW(L"Settings",L"Port",45872,file.c_str());\n    if(p>=1024 && p<=65535) g_port=(unsigned short)p;\n    wchar_t key[2048]={},folder[MAX_PATH]={},allowed[1024]={};\n    GetPrivateProfileStringW(L"Settings",L"SharedKey",L"",key,2048,file.c_str()); g_key=key;\n    GetPrivateProfileStringW(L"Settings",L"ReceiveDir",L"",folder,MAX_PATH,file.c_str()); g_receive_dir=folder;\n    GetPrivateProfileStringW(L"Settings",L"AllowedSenders",L"10.102.62.0/24,10.102.162.0/24",allowed,1024,file.c_str()); g_allowed_senders=allowed;\n    if(g_receive_dir.empty()) g_receive_dir=app_file(L"Received");\n}\nstatic void save_contacts() {
+static void load_settings() {
+    std::wstring file=app_file(L"HamFile.ini");
+    int p=GetPrivateProfileIntW(L"Settings",L"Port",45872,file.c_str());
+    if(p>=1024 && p<=65535) g_port=(unsigned short)p;
+    wchar_t key[2048]={},folder[MAX_PATH]={},allowed[1024]={};
+    GetPrivateProfileStringW(L"Settings",L"SharedKey",L"",key,2048,file.c_str()); g_key=key;
+    GetPrivateProfileStringW(L"Settings",L"ReceiveDir",L"",folder,MAX_PATH,file.c_str()); g_receive_dir=folder;
+    GetPrivateProfileStringW(L"Settings",L"AllowedSenders",L"10.102.62.0/24,10.102.162.0/24",allowed,1024,file.c_str()); g_allowed_senders=allowed;
+    if(g_receive_dir.empty()) g_receive_dir=app_file(L"Received");
+}
+static void save_contacts() {
     std::wstring file=app_file(L"HamFile.ini");
     WritePrivateProfileStringW(L"Contacts",L"Count",std::to_wstring(g_contacts.size()).c_str(),file.c_str());
     for(size_t i=0;i<g_contacts.size();++i) {
@@ -153,10 +164,11 @@ static void start_send(HWND h) {
     else CloseHandle((HANDLE)th);
 }
 static void start_receive(HWND h) {
-    if(g_busy)return;if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید.",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
-    std::wstring folder=app_file(L"Received");
+    if(g_busy)return;
+    if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید.",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
+    std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;
     CreateDirectoryW(folder.c_str(),nullptr);
-    ReceiveTask* t=new ReceiveTask();t->hwnd=h;t->folder=folder;t->key=utf8(g_key);
+    ReceiveTask* t=new ReceiveTask();t->hwnd=h;t->folder=folder;t->key=utf8(g_key);t->allowed=utf8(g_allowed_senders);t->port=g_port;
     g_busy=true;EnableWindow(GetDlgItem(h,ID_SEND),FALSE);EnableWindow(GetDlgItem(h,ID_RECEIVE),FALSE);
     set_status(L"دریافت فعال است؛ منتظر فایل...");
     uintptr_t th=_beginthreadex(nullptr,0,receive_worker,t,0,nullptr);

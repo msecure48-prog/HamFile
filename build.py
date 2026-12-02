@@ -16,10 +16,10 @@ def main():
             shutil.rmtree(folder)
     subprocess.check_call([
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-        "--onedir", "--windowed", "--name", "HamFile", "run_hamfile.py"
+        "--onefile", "--windowed", "--name", "HamFile",
+        "--strip", "run_hamfile.py"
     ])
-    print("خروجی: dist\\HamFile\\HamFile.exe")
-    print("کل پوشه dist\\HamFile را منتقل کنید.")
+    print("خروجی کم‌حجم: dist\\HamFile.exe")
 
 
 if __name__ == "__main__":

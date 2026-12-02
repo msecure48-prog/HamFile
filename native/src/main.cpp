@@ -145,7 +145,8 @@ static void start_send(HWND h) {
     SendTask* t=new SendTask();t->hwnd=h;t->host=host;t->path=path;t->key=utf8(g_key);
     if(t->key.empty()){delete t;return;}
     g_busy=true;EnableWindow(GetDlgItem(h,ID_SEND),FALSE);EnableWindow(GetDlgItem(h,ID_RECEIVE),FALSE);
-    set_status(L"در حال اتصال و ارسال فایل...");\n    if(g_progress) SendMessageW(g_progress,PBM_SETPOS,0,0);
+    set_status(L"در حال اتصال و ارسال فایل...");
+    if(g_progress) SendMessageW(g_progress,PBM_SETPOS,0,0);
     uintptr_t th=_beginthreadex(nullptr,0,send_worker,t,0,nullptr);
     if(!th){delete t;g_busy=false;EnableWindow(GetDlgItem(h,ID_SEND),TRUE);EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);set_status(L"شروع ارسال ناموفق بود.");}
     else CloseHandle((HANDLE)th);

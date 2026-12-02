@@ -223,7 +223,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         HFONT f=CreateFontW(15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Tahoma");
         HFONT big=CreateFontW(22,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Tahoma");
         HWND t=label(h,L"هم‌فایل",520,18,140,34);SendMessageW(t,WM_SETFONT,(WPARAM)big,TRUE);
-        HWND sub=label(h,L"انتقال فایل در شبکه داخلی",390,57,270,25);SendMessageW(sub,WM_SETFONT,(WPARAM)f,TRUE);
+        
         // Two compact functional sections on one page
         CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,30,78,640,190,h,(HMENU)500,nullptr,nullptr);
         HWND sendTitle=label(h,L"ارسال فایل",535,88,115,25);SendMessageW(sendTitle,WM_SETFONT,(WPARAM)f,TRUE);
@@ -244,7 +244,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         SendMessageW(send,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(receive,WM_SETFONT,(WPARAM)f,TRUE);
         g_file_info=CreateWindowExW(0,L"STATIC",L"هنوز فایلی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,205,600,24,h,nullptr,nullptr,nullptr);
         SendMessageW(g_file_info,WM_SETFONT,(WPARAM)f,TRUE);
-        g_status=CreateWindowExW(0,L"STATIC",L"● آماده به کار",WS_CHILD|WS_VISIBLE|SS_RIGHT,285,400,365,24,h,(HMENU)502,nullptr,nullptr);
+        g_status=CreateWindowExW(0,L"STATIC",L"● آماده به کار",WS_CHILD|WS_VISIBLE|SS_RIGHT,250,400,335,24,h,(HMENU)502,nullptr,nullptr);
         g_progress=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,45,430,560,18,h,nullptr,nullptr,nullptr);
         SendMessageW(g_progress,PBM_SETRANGE32,0,1000);SendMessageW(g_status,WM_SETFONT,(WPARAM)f,TRUE);
         HWND gear=CreateWindowExW(0,L"BUTTON",L"⚙",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,615,410,48,42,h,(HMENU)ID_SETTINGS,nullptr,nullptr);

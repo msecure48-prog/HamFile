@@ -76,6 +76,9 @@ class Receiver:
                 raise TransferError("رمز مشترک نادرست است.")
             send_json(conn, {"ok": True})
             manifest = recv_json(conn)
+            if isinstance(manifest, dict) and manifest.get("action") == "ping":
+                send_json(conn, {"ok": True, "message": "connected"})
+                return
             files = manifest.get("files", []) if isinstance(manifest, dict) else []
             if not isinstance(files, list) or not files or len(files) > 100:
                 raise TransferError("فهرست فایل‌ها معتبر نیست.")

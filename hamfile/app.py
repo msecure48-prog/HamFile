@@ -8,7 +8,7 @@ from tkinter import filedialog, messagebox, ttk, simpledialog
 
 from .config import load_config, save_config, get_history, init_db
 from .receiver import Receiver
-from .sender import send_many
+from .sender import send_many, check_connection
 
 APP_PASSWORD = "12345678"
 NETWORKS = (ipaddress.ip_network("10.102.62.0/24"), ipaddress.ip_network("10.102.162.0/24"))
@@ -153,6 +153,10 @@ class HamFileApp:
                  bg="#f8fafc", fg="#64748b", font=("Tahoma", 9)).pack(anchor="e", padx=24, pady=6)
         actions = tk.Frame(self.send_tab, bg="#f8fafc")
         actions.pack(fill="x", padx=22, pady=8)
+        self.connect_button = tk.Button(actions, text="بررسی اتصال", command=self.start_connection_check,
+                                        bg="#0d9488", fg="white", relief="flat",
+                                        font=("Tahoma", 10, "bold"), cursor="hand2")
+        self.connect_button.pack(side="right", padx=6, ipady=8, ipadx=12)
         self.send_button = tk.Button(actions, text="ارسال به مقصدها  ➜", command=self.start_send,
                                      bg="#16a34a", fg="white", relief="flat",
                                      font=("Tahoma", 11, "bold"), cursor="hand2")
@@ -179,6 +183,26 @@ class HamFileApp:
         self.send_log.insert("end", line + "\n")
         self.send_log.see("end")
         self.send_log.configure(state="disabled")
+
+    def start_connection_check(self):
+        hosts = [x.strip() for x in self.hosts.get("1.0", "end").replace("\\n", ",").split(",") if x.strip()]
+        hosts = list(dict.fromkeys(hosts))
+        invalid = [host for host in hosts if not allowed_target(host)]
+        if invalid or not hosts:
+            messagebox.showwarning("IP مقصد", "IP معتبر از محدوده شبکه اداره وارد کن.")
+            return
+        self.connect_button.config(state="disabled")
+        self.progress_text.config(text="در حال بررسی اتصال مقصدها...")
+        def worker():
+            results = []
+            for host in hosts:
+                try:
+                    check_connection(host, self.config["port"], self.config["shared_secret"])
+                    results.append((host, True, "اتصال و احراز هویت موفق"))
+                except Exception as exc:
+                    results.append((host, False, str(exc) or exc.__class__.__name__))
+            self.events.put(("connect_done", results))
+        threading.Thread(target=worker, daemon=True).start()
 
     def start_send(self):
         hosts = [x.strip() for x in self.hosts.get("1.0", "end").replace("\n", ",").split(",") if x.strip()]
@@ -415,6 +439,15 @@ class HamFileApp:
                     percent = min(100, total_done * 100.0 / self.total_work)
                     self.progress["value"] = percent
                     self.progress_text.config(text="پیشرفت کلی: {:.1f}%".format(percent))
+                elif kind == "connect_done":
+                    self.connect_button.config(state="normal")
+                    for host, ok, detail in payload:
+                        self.log_send("{} : {}".format(host, "متصل" if ok else "عدم اتصال"))
+                        self.log_send("  " + detail)
+                    if all(item[1] for item in payload):
+                        self.progress_text.config(text="اتصال همه مقصدها تأیید شد")
+                    else:
+                        self.progress_text.config(text="بررسی اتصال پایان یافت؛ بعضی مقصدها در دسترس نیستند")
                 elif kind == "send_done":
                     self.send_button.config(state="normal")
                     for host, ok, result in payload:

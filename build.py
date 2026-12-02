@@ -6,11 +6,11 @@ import sys
 
 def main():
     if sys.platform != "win32":
-        raise SystemExit("ساخت فایل EXE باید در ویندوز انجام شود.")
+        raise SystemExit("Build must run on Windows.")
     try:
-        import PyInstaller  # noqa
+        import PyInstaller  # noqa: F401
     except ImportError:
-        raise SystemExit("ابتدا نصب کنید: python -m pip install pyinstaller==5.13.2")
+        raise SystemExit("Install first: python -m pip install pyinstaller==5.13.2")
     for folder in ("build", "dist"):
         if os.path.isdir(folder):
             shutil.rmtree(folder)
@@ -19,7 +19,7 @@ def main():
         "--onefile", "--windowed", "--name", "HamFile",
         "--strip", "run_hamfile.py"
     ])
-    print("خروجی کم‌حجم: dist\\HamFile.exe")
+    print("Build complete: dist/HamFile.exe")
 
 
 if __name__ == "__main__":

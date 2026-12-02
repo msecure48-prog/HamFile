@@ -32,6 +32,8 @@ def load_config():
         pass
     if not isinstance(cfg.get("contacts"), list):
         cfg["contacts"] = []
+    if not str(cfg.get("allowed_senders", "")).strip():
+        cfg["allowed_senders"] = "10.102.62.0/24,10.102.162.0/24"
     save_config(cfg)
     return cfg
 

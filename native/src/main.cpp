@@ -243,7 +243,6 @@ static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         }
         return 0;
     case WM_DRAWITEM:{DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;if(d&&d->CtlType==ODT_BUTTON){COLORREF color=RGB(56,112,190);if(d->CtlID==ID_ADD||d->CtlID==ID_SAVE_KEY)color=RGB(0,145,130);else if(d->CtlID==ID_DELETE)color=RGB(205,83,91);else if(d->CtlID==ID_BROWSE_FOLDER)color=RGB(116,92,170);else if(d->CtlID==IDOK)color=RGB(105,125,145);HBRUSH b=CreateSolidBrush(color);FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,RGB(255,255,255));HFONT old=(HFONT)SelectObject(d->hDC,g_popup_font);wchar_t cap[128]={};GetWindowTextW(d->hwndItem,cap,128);DrawTextW(d->hDC,cap,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);SelectObject(d->hDC,old);return TRUE;}break;}
-    case WM_DRAWITEM:{DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;if(d&&d->CtlType==ODT_BUTTON){COLORREF color=RGB(56,112,190);if(d->CtlID==d->CtlID==ID_SAVE_KEY)color=RGB(0,145,130);else if(d->CtlID==ID_BROWSE_FOLDER)color=RGB(116,92,170);else if(d->CtlID==IDOK)color=RGB(105,125,145);HBRUSH b=CreateSolidBrush(color);FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,RGB(255,255,255));HFONT old=(HFONT)SelectObject(d->hDC,g_popup_font);wchar_t cap[128]={};GetWindowTextW(d->hwndItem,cap,128);DrawTextW(d->hDC,cap,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);SelectObject(d->hDC,old);return TRUE;}break;}
     case WM_CTLCOLORSTATIC:case WM_CTLCOLORBTN:{HDC dc=(HDC)w;SetTextColor(dc,RGB(35,55,78));SetBkColor(dc,RGB(242,247,252));return (LRESULT)g_popup_bg;}
     case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:{HDC dc=(HDC)w;SetTextColor(dc,RGB(30,42,58));SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_popup_white;}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)w,&r,g_popup_bg);return 1;}
@@ -364,7 +363,6 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         SendMessageW(g_file_info,WM_SETFONT,(WPARAM)f,TRUE);
         g_status=CreateWindowExW(WS_EX_CLIENTEDGE,L"STATIC",L"آماده به کار",WS_CHILD|WS_VISIBLE|SS_LEFT|SS_CENTERIMAGE,35,455,630,34,h,(HMENU)502,nullptr,nullptr);
         g_progress=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,45,430,560,18,h,nullptr,nullptr,nullptr);
-        HWND openFolder=CreateWindowExW(0,L"BUTTON",L"پوشه دریافتی",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,245,325,145,34,h,(HMENU)ID_OPEN_FOLDER,nullptr,nullptr);
         SendMessageW(g_progress,PBM_SETRANGE32,0,1000);SendMessageW(g_status,WM_SETFONT,(WPARAM)f,TRUE);
         HWND gear=CreateWindowExW(0,L"BUTTON",L"⚙",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,615,410,48,42,h,(HMENU)ID_SETTINGS,nullptr,nullptr);
         SendMessageW(gear,WM_SETFONT,(WPARAM)big,TRUE);

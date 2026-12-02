@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <algorithm>
 #include "transfer.h"
 
@@ -150,12 +151,33 @@ namespace {
         return GetLastError()==ERROR_ALREADY_EXISTS;
     }
 
-    bool verify_peer_allowed(const sockaddr_in& peer) {
+    bool verify_peer_allowed(const sockaddr_in& peer, const std::string& rules) {
         const unsigned long ip = ntohl(peer.sin_addr.s_addr);
-        const unsigned long a = ntohl(inet_addr("10.102.62.0"));
-        const unsigned long b = ntohl(inet_addr("10.102.162.0"));
-        return ((ip & 0xFFFFFF00UL)==a) || ((ip & 0xFFFFFF00UL)==b) ||
-               ((ip & 0xFF000000UL)==0x7F000000UL);
+        size_t start=0;
+        while(start<rules.size()) {
+            size_t end=rules.find(',',start);
+            std::string item=rules.substr(start,(end==std::string::npos?rules.size():end)-start);
+            while(!item.empty() && (item[0]==' ' || item[0]=='\\t')) item.erase(item.begin());
+            while(!item.empty() && (item.back()==' ' || item.back()=='\\t')) item.pop_back();
+            size_t slash=item.find('/');
+            std::string address=item.substr(0,slash);
+            char* tail=nullptr;
+            unsigned long network=ntohl(inet_addr(address.c_str()));
+            bool valid=!(network==0xFFFFFFFFUL && address!="255.255.255.255");
+            unsigned long bits=32;
+            if(slash!=std::string::npos) {
+                unsigned long parsed=std::strtoul(item.c_str()+slash+1,&tail,10);
+                if(!tail || *tail!='\\0' || parsed>32) valid=false;
+                else bits=parsed;
+            }
+            if(valid) {
+                unsigned long mask=bits==0?0UL:(0xFFFFFFFFUL<<(32-bits));
+                if((ip&mask)==(network&mask)) return true;
+            }
+            if(end==std::string::npos) break;
+            start=end+1;
+        }
+        return false;
     }
 }
 
@@ -217,8 +239,8 @@ bool send_file(const std::wstring& host, unsigned short port,
 }
 
 bool receive_one(unsigned short port, const std::wstring& destination_folder,
-                 const std::string& shared_key, std::wstring& saved_path,
-                 std::wstring& error) {
+                 const std::string& shared_key, const std::string& allowed_senders,
+                 std::wstring& saved_path, std::wstring& error) {
     error.clear(); saved_path.clear();
     if(shared_key.size()<8 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۸ نویسه باشد."; return false; }
     WsaSession wsa; if(!wsa.ok) { error=L"راه‌اندازی شبکه ویندوز ناموفق بود."; return false; }
@@ -233,7 +255,7 @@ bool receive_one(unsigned short port, const std::wstring& destination_folder,
     sockaddr_in peer={}; int peer_len=sizeof(peer);
     Socket client(accept(listener.value,(sockaddr*)&peer,&peer_len));
     if(client.value==INVALID_SOCKET) { error=L"پذیرش اتصال ناموفق بود."; return false; }
-    if(!verify_peer_allowed(peer)) { error=L"نشانی فرستنده در محدوده مجاز نیست."; return false; }
+    if(!verify_peer_allowed(peer,allowed_senders)) { error=L"نشانی فرستنده در محدوده مجاز نیست."; return false; }
 
     unsigned char fixed[48], mac[32];
     if(!recv_all(client.value,fixed,sizeof(fixed)) || memcmp(fixed,MAGIC,4)!=0) {

@@ -7,6 +7,7 @@
 #include <string>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <algorithm>
 #include "transfer.h"
 
@@ -173,8 +174,11 @@ bool send_file(const std::wstring& host, unsigned short port,
     std::string host8;
     int hn=WideCharToMultiByte(CP_UTF8,0,host.c_str(),-1,nullptr,0,nullptr,nullptr);
     if(hn<=1) { error=L"نشانی مقصد معتبر نیست."; return false; }
+    host8.resize((size_t)hn);
+    if(!WideCharToMultiByte(CP_UTF8,0,host.c_str(),-1,&host8[0],hn,nullptr,nullptr)) {
+        error=L"تبدیل نشانی مقصد ناموفق بود."; return false;
+    }
     host8.resize((size_t)hn-1);
-    WideCharToMultiByte(CP_UTF8,0,host.c_str(),-1,&host8[0],hn,nullptr,nullptr);
     char port_text[8]; _snprintf_s(port_text,sizeof(port_text),_TRUNCATE,"%u",port?port:DEFAULT_PORT);
     if(getaddrinfo(host8.c_str(),port_text,&hints,&result)!=0 || !result) { error=L"نشانی مقصد پیدا نشد."; return false; }
     Socket sock(socket(AF_INET,SOCK_STREAM,IPPROTO_TCP));

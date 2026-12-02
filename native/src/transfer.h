@@ -15,5 +15,6 @@ namespace hamfile {
     bool receive_one(unsigned short port, const std::wstring& destination_folder,
                      const std::string& shared_key, const std::string& allowed_senders,
                      std::wstring& saved_path,
-                     std::wstring& error);
+                     std::wstring& error,
+                     const std::function<bool()>& cancelled = {});
 }

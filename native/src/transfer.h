@@ -16,5 +16,6 @@ namespace hamfile {
                      const std::string& shared_key, const std::string& allowed_senders,
                      std::wstring& saved_path,
                      std::wstring& error,
+                     const std::function<bool(const std::wstring&, uint64_t, const std::wstring&)>& approve,
                      const std::function<bool()>& cancelled = {});
 }

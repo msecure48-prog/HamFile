@@ -281,7 +281,8 @@ static void refresh_received_list() {
         LVITEMW item={};item.mask=LVIF_TEXT;item.iItem=(int)i;
         std::wstring name=leaf_name(g_received_paths[i]);item.pszText=(LPWSTR)name.c_str();
         ListView_InsertItem(g_received_list,&item);
-        ListView_SetItemText(g_received_list,(int)i,1,(LPWSTR)g_received_paths[i].c_str());
+        const wchar_t* state=L"آماده دانلود";
+        ListView_SetItemText(g_received_list,(int)i,1,(LPWSTR)state);
     }
 }
 static std::wstring pending_folder() {
@@ -300,7 +301,7 @@ static void load_received_files() {
 }
 static std::wstring available_download_path(const std::wstring& name) {
     std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;
-    std::wstring path=folder+L"\\\"+name;
+    std::wstring path=folder+L"\\\\"+name;
     if(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES)return path;
     for(unsigned i=1;i<10000;++i) {
         std::wstring candidate=folder+L"\\\\"+std::to_wstring(i)+L"_"+name;
@@ -357,6 +358,7 @@ static void start_send(HWND h,bool all_files=false) {
 static void start_receive(HWND h) {
     if(g_receiving)return;
     if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید.",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
+    std::wstring final_folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;CreateDirectoryW(final_folder.c_str(),nullptr);
     std::wstring folder=pending_folder();CreateDirectoryW(folder.c_str(),nullptr);SetFileAttributesW(folder.c_str(),FILE_ATTRIBUTE_HIDDEN);
     ReceiveTask* t=new ReceiveTask();t->hwnd=h;t->folder=folder;t->key=utf8(g_key);t->allowed=utf8(g_allowed_senders);t->port=g_port;
     InterlockedExchange(&g_stop_receive,0);

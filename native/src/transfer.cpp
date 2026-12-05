@@ -161,13 +161,15 @@ namespace {
             while(!item.empty() && (item.back()==' ' || item.back()=='\t')) item.pop_back();
             size_t slash=item.find('/');
             std::string address=item.substr(0,slash);
-            char* tail=nullptr;
-            unsigned long network=ntohl(inet_addr(address.c_str()));
-            bool valid=!(network==0xFFFFFFFFUL && address!="255.255.255.255");
+            IN_ADDR parsed_address={};
+            bool valid=!address.empty() && InetPtonA(AF_INET,address.c_str(),&parsed_address)==1;
+            unsigned long network=ntohl(parsed_address.S_un.S_addr);
             unsigned long bits=32;
             if(slash!=std::string::npos) {
-                unsigned long parsed=std::strtoul(item.c_str()+slash+1,&tail,10);
-                if(!tail || *tail!='\0' || parsed>32) valid=false;
+                const char* prefix=item.c_str()+slash+1;
+                char* tail=nullptr;
+                unsigned long parsed=std::strtoul(prefix,&tail,10);
+                if(tail==prefix || !tail || *tail!='\0' || parsed>32) valid=false;
                 else bits=parsed;
             }
             if(valid) {
@@ -186,7 +188,7 @@ bool send_file(const std::wstring& host, unsigned short port,
                std::wstring& error,
                const std::function<void(uint64_t, uint64_t)>& progress) {
     error.clear();
-    if(shared_key.size()<16 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۸ نویسه باشد."; return false; }
+    if(shared_key.size()<16 || shared_key.size()>1024) { error=L"کلید مشترک باید حداقل ۱۶ نویسه باشد."; return false; }
     unsigned char digest[32]; uint64_t file_size=0;
     if(!sha256_file(file_path,digest,file_size)) { error=L"خواندن فایل یا محاسبه SHA-256 ناموفق بود."; return false; }
     std::string name=filename_utf8(file_path);

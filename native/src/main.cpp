@@ -180,7 +180,7 @@ static unsigned __stdcall send_worker(void* raw) {
     PostMessageW(t->hwnd,WM_DONE,0,(LPARAM)r);delete t;return 0;
 }
 static unsigned __stdcall receive_worker(void* raw) {
-    ReceiveTask* t=(ReceiveTask*)raw;Result* r=new Result();unsigned count=0;r->ok=true;
+    ReceiveTask* t=(ReceiveTask*)raw;Result* r=new Result();unsigned count=0;unsigned rejected=0;r->ok=true;
     while(InterlockedCompareExchange(&g_stop_receive,0,0)==0) {
         std::wstring saved,error;
         bool ok=hamfile::receive_one(t->port,t->folder,t->key,t->allowed,saved,error,
@@ -200,9 +200,21 @@ static unsigned __stdcall receive_worker(void* raw) {
             continue;
         }
         if(InterlockedCompareExchange(&g_stop_receive,0,0)!=0) break;
-        r->ok=false;r->message=error;append_history(L"دریافت ناموفق: "+error);break;
+        // A failed/rejected connection must not disable the always-on receiver.
+        // Only listener initialization failures are fatal; all peer/transfer failures
+        // close that connection and return to listening for the next sender.
+        const bool fatal =
+            error.find(L"راه‌اندازی شبکه ویندوز ناموفق")!=std::wstring::npos ||
+            error.find(L"ساخت سوکت ناموفق")!=std::wstring::npos ||
+            error.find(L"بازکردن پورت دریافت ناموفق")!=std::wstring::npos ||
+            error.find(L"بررسی اتصال ورودی ناموفق")!=std::wstring::npos;
+        append_history(L"دریافت ناموفق: "+error);
+        if(fatal){r->ok=false;r->message=error;break;}
+        ++rejected;
+        set_status(L"یک درخواست ناموفق یا ردشده بود؛ دریافت همچنان فعال است.");
+        continue;
     }
-    if(r->ok)r->message=L"دریافت متوقف شد؛ تعداد فایل‌های دریافت‌شده: "+std::to_wstring(count);
+    if(r->ok)r->message=L"دریافت متوقف شد؛ تعداد فایل‌های دریافت‌شده: "+std::to_wstring(count)+L" | درخواست‌های ناموفق/ردشده: "+std::to_wstring(rejected);
     g_receiving=false;PostMessageW(t->hwnd,WM_DONE,0,(LPARAM)r);delete t;return 0;
 }
 static void start_send(HWND h) {

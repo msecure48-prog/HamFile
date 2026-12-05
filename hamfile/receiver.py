@@ -113,10 +113,21 @@ class Receiver:
             if not approval["accepted"]:
                 raise TransferError("گیرنده درخواست دریافت را رد کرد.")
 
+            selected_indices = approval.get("selected_indices")
+            if not isinstance(selected_indices, list):
+                selected_indices = list(range(len(files)))
+            selected_indices = sorted({int(index) for index in selected_indices
+                                       if isinstance(index, int) and 0 <= index < len(files)})
+            if not selected_indices:
+                raise TransferError("هیچ فایلی برای دریافت انتخاب نشده است.")
+
+            selected_files = [files[index] for index in selected_indices]
+            selected_metadata = [normalized[index] for index in selected_indices]
             folder = Path(self.config["receive_dir"]).expanduser()
             folder.mkdir(parents=True, exist_ok=True)
-            send_json(conn, {"ok": True, "approved": True})
-            for item, metadata in zip(files, normalized):
+            send_json(conn, {"ok": True, "approved": True,
+                             "selected_indices": selected_indices})
+            for item, metadata in zip(selected_files, selected_metadata):
                 current = metadata["name"]
                 size = metadata["size"]
                 expected_hash = str(item.get("sha256", ""))

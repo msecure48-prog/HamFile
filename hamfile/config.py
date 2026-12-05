@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 PORT_DEFAULT = 45872
-SHARED_SECRET_DEFAULT = "123456789123456789"
+SHARED_SECRET_DEFAULT = "۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹"
 
 
 def get_data_dir():

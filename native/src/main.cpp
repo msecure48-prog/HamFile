@@ -211,7 +211,7 @@ static unsigned __stdcall receive_worker(void* raw) {
         append_history(L"دریافت ناموفق: "+error);
         if(fatal){r->ok=false;r->message=error;break;}
         ++rejected;
-        set_status(L"یک درخواست ناموفق یا ردشده بود؛ دریافت همچنان فعال است.");
+
         continue;
     }
     if(r->ok)r->message=L"دریافت متوقف شد؛ تعداد فایل‌های دریافت‌شده: "+std::to_wstring(count)+L" | درخواست‌های ناموفق/ردشده: "+std::to_wstring(rejected);

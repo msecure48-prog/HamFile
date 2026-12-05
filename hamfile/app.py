@@ -4,13 +4,12 @@ import queue
 import secrets
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk, simpledialog
+from tkinter import filedialog, messagebox, ttk
 
 from .config import load_config, save_config, get_history, init_db
 from .receiver import Receiver
 from .sender import send_many, check_connection
 
-APP_PASSWORD = "12345678"
 NETWORKS = (ipaddress.ip_network("10.102.62.0/24"), ipaddress.ip_network("10.102.162.0/24"))
 
 
@@ -21,41 +20,6 @@ def allowed_target(value):
     except ValueError:
         return False
 
-
-class LoginWindow:
-    def __init__(self, root, on_success):
-        self.root = root
-        self.on_success = on_success
-        self.window = tk.Toplevel(root)
-        self.window.title("ورود به هم‌فایل")
-        self.window.geometry("390x290")
-        self.window.resizable(False, False)
-        self.window.configure(bg="#172554")
-        self.window.protocol("WM_DELETE_WINDOW", root.destroy)
-        tk.Label(self.window, text="هم‌فایل", bg="#172554", fg="white",
-                 font=("Tahoma", 25, "bold")).pack(pady=(28, 4))
-        tk.Label(self.window, text="سامانه تبادل فایل در شبکه داخلی", bg="#172554",
-                 fg="#bfdbfe", font=("Tahoma", 10)).pack(pady=(0, 20))
-        tk.Label(self.window, text="رمز ورود را وارد کنید", bg="#172554",
-                 fg="white", font=("Tahoma", 10)).pack()
-        self.password = tk.Entry(self.window, show="●", justify="center",
-                                 font=("Tahoma", 16), relief="flat")
-        self.password.pack(ipady=8, padx=55, fill="x", pady=10)
-        self.password.bind("<Return>", lambda event: self.check())
-        tk.Button(self.window, text="ورود به برنامه", command=self.check,
-                  bg="#0ea5e9", fg="white", activebackground="#0284c7",
-                  activeforeground="white", relief="flat", font=("Tahoma", 11, "bold"),
-                  cursor="hand2").pack(fill="x", padx=55, ipady=8, pady=10)
-        self.password.focus_set()
-
-    def check(self):
-        if self.password.get() == APP_PASSWORD:
-            self.window.destroy()
-            self.root.deiconify()
-            self.on_success()
-        else:
-            self.password.delete(0, "end")
-            messagebox.showerror("رمز نادرست", "رمز ورود صحیح نیست.", parent=self.window)
 
 
 class HamFileApp:
@@ -391,8 +355,6 @@ class HamFileApp:
                   bg="#0d9488", fg="white", relief="flat").pack(anchor="e", padx=22, pady=8)
         tk.Button(self.settings_tab, text="ذخیره تنظیمات", command=self.save_settings,
                   bg="#2563eb", fg="white", relief="flat", font=("Tahoma", 10, "bold")).pack(anchor="e", padx=22, pady=8)
-        tk.Label(self.settings_tab, text="رمز ورود برنامه: 12345678  |  این رمز فقط قفل رابط کاربری است.",
-                 bg="#f8fafc", fg="#475569", font=("Tahoma", 9, "bold")).pack(anchor="e", padx=22, pady=12)
         tk.Label(self.settings_tab, text="هشدار: نسخه فعلی هنوز TLS ندارد؛ برای شبکه داخلی مورد اعتماد استفاده شود.",
                  bg="#f8fafc", fg="#b91c1c", font=("Tahoma", 9, "bold")).pack(anchor="e", padx=22, pady=4)
 
@@ -536,8 +498,5 @@ class HamFileApp:
 
 def main():
     root = tk.Tk()
-    root.withdraw()
-    def launch():
-        HamFileApp(root)
-    LoginWindow(root, launch)
+    HamFileApp(root)
     root.mainloop()

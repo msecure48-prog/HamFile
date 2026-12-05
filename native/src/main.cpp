@@ -110,11 +110,11 @@ static void copy_files_without_overwrite(const std::wstring& source,const std::w
     WIN32_FIND_DATAW data={}; HANDLE find=FindFirstFileW(pattern.c_str(),&data);
     if(find==INVALID_HANDLE_VALUE) return;
     do {
-        if(data.cFileName[0]==L'.' && (data.cFileName[1]==L'\\0' ||
-           (data.cFileName[1]==L'.' && data.cFileName[2]==L'\\0'))) continue;
+        if(data.cFileName[0]==L'.' && (data.cFileName[1]==L'\0' ||
+        if(data.cFileName[0]==L'.' && (data.cFileName[1]==L'\0' ||
         if(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) continue;
-        std::wstring from=source+L"\\\"+data.cFileName;
-        std::wstring to=target+L"\\\"+data.cFileName;
+        std::wstring from=source+L"\\"+data.cFileName;
+        std::wstring to=target+L"\\"+data.cFileName;
         CopyFileW(from.c_str(),to.c_str(),TRUE);
     } while(FindNextFileW(find,&data));
     FindClose(find);
@@ -137,8 +137,8 @@ static bool initialize_storage() {
 
     const wchar_t* migrate[]={L"HamFile.ini",L"history.log"};
     for(const wchar_t* name:migrate) {
-        std::wstring old_path=g_legacy_exe_dir+L"\\\"+name;
-        std::wstring new_path=g_data_dir+L"\\\"+name;
+        std::wstring old_path=g_legacy_exe_dir+L"\\"+name;
+        std::wstring new_path=g_data_dir+L"\\"+name;
         if(GetFileAttributesW(new_path.c_str())==INVALID_FILE_ATTRIBUTES)
             CopyFileW(old_path.c_str(),new_path.c_str(),TRUE);
     }

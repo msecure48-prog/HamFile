@@ -151,36 +151,6 @@ namespace {
         return GetLastError()==ERROR_ALREADY_EXISTS;
     }
 
-    bool verify_peer_allowed(const sockaddr_in& peer, const std::string& rules) {
-        const unsigned long ip = ntohl(peer.sin_addr.s_addr);
-        size_t start=0;
-        while(start<rules.size()) {
-            size_t end=rules.find(',',start);
-            std::string item=rules.substr(start,(end==std::string::npos?rules.size():end)-start);
-            while(!item.empty() && (item[0]==' ' || item[0]=='\t')) item.erase(item.begin());
-            while(!item.empty() && (item.back()==' ' || item.back()=='\t')) item.pop_back();
-            size_t slash=item.find('/');
-            std::string address=item.substr(0,slash);
-            IN_ADDR parsed_address={};
-            bool valid=!address.empty() && InetPtonA(AF_INET,address.c_str(),&parsed_address)==1;
-            unsigned long network=ntohl(parsed_address.S_un.S_addr);
-            unsigned long bits=32;
-            if(slash!=std::string::npos) {
-                const char* prefix=item.c_str()+slash+1;
-                char* tail=nullptr;
-                unsigned long parsed=std::strtoul(prefix,&tail,10);
-                if(tail==prefix || !tail || *tail!='\0' || parsed>32) valid=false;
-                else bits=parsed;
-            }
-            if(valid) {
-                unsigned long mask=bits==0?0UL:(0xFFFFFFFFUL<<(32-bits));
-                if((ip&mask)==(network&mask)) return true;
-            }
-            if(end==std::string::npos) break;
-            start=end+1;
-        }
-        return false;
-    }
 }
 
 bool send_file(const std::wstring& host, unsigned short port,
@@ -247,7 +217,7 @@ bool send_file(const std::wstring& host, unsigned short port,
 }
 
 bool receive_one(unsigned short port, const std::wstring& destination_folder,
-                 const std::string& shared_key, const std::string& allowed_senders,
+                 const std::string& shared_key,
                  std::wstring& saved_path, std::wstring& error,
                  const std::function<bool(const std::wstring&, uint64_t, const std::wstring&)>& approve,
                  const std::function<bool()>& cancelled) {
@@ -273,7 +243,6 @@ bool receive_one(unsigned short port, const std::wstring& destination_folder,
     sockaddr_in peer={}; int peer_len=sizeof(peer);
     Socket client(accept(listener.value,(sockaddr*)&peer,&peer_len));
     if(client.value==INVALID_SOCKET) { error=L"پذیرش اتصال ناموفق بود."; return false; }
-    if(!verify_peer_allowed(peer,allowed_senders)) { error=L"نشانی فرستنده در محدوده مجاز نیست."; return false; }
 
     unsigned char fixed[48], mac[32];
     if(!recv_all(client.value,fixed,sizeof(fixed)) || memcmp(fixed,MAGIC,4)!=0) {

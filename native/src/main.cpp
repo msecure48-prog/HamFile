@@ -273,7 +273,7 @@ static unsigned __stdcall receive_worker(void* raw) {
     ReceiveTask* t=(ReceiveTask*)raw;Result* r=new Result();unsigned count=0;r->ok=true;
     while(InterlockedCompareExchange(&g_stop_receive,0,0)==0) {
         std::wstring saved,error;
-        bool ok=hamfile::receive_one(t->port,t->folder,t->key,t->allowed,saved,error,
+        bool ok=hamfile::receive_one(t->port,t->folder,t->key,saved,error,
             [](const std::wstring&,uint64_t,const std::wstring&){ return true; },
             [](){return InterlockedCompareExchange(&g_stop_receive,0,0)!=0;});
         if(ok) {

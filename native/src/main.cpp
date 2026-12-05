@@ -32,7 +32,7 @@ struct PendingFile { std::wstring name, sender; uint64_t size; };
 
 static HWND g_main_window=nullptr;
 static HWND g_message_box=nullptr;
-static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr,g_file_info=nullptr,g_progress=nullptr,g_pending_info=nullptr,g_download=nullptr,g_reject=nullptr;
+static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr,g_file_info=nullptr,g_targets_info=nullptr,g_progress=nullptr,g_pending_info=nullptr,g_download=nullptr,g_reject=nullptr;
 static std::wstring g_selected_path;
 static std::wstring g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";
 static unsigned short g_port=45872;
@@ -257,17 +257,19 @@ static void start_receive(HWND h) {
     else CloseHandle((HANDLE)th);
 }
 static void refresh_book(HWND h) {
-    HWND list=GetDlgItem(h,ID_CONTACTS);SendMessageW(list,LB_RESETCONTENT,0,0);
-    for(const auto& c:g_contacts){std::wstring s=c.name+L"   —   "+c.ip;SendMessageW(list,LB_ADDSTRING,0,(LPARAM)s.c_str());}
+    HWND list=GetDlgItem(h,ID_CONTACTS);ListView_DeleteAllItems(list);
+    for(size_t i=0;i<g_contacts.size();++i){LVITEMW item={};item.mask=LVIF_TEXT;item.iItem=(int)i;item.pszText=(LPWSTR)g_contacts[i].name.c_str();ListView_InsertItem(list,&item);ListView_SetItemText(list,(int)i,1,(LPWSTR)g_contacts[i].ip.c_str());}
 }
 static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     switch(m) {
     case WM_CREATE:
         g_popup_bg=CreateSolidBrush(RGB(242,247,252));g_popup_white=CreateSolidBrush(RGB(255,255,255));
         g_popup_font=CreateFontW(17,0,0,0,FW_MEDIUM,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-        label(h,L"دفترچه مخاطبان (برای چند انتخاب Ctrl یا Shift را نگه دارید)",65,12,385,28);
-        CreateWindowExW(WS_EX_CLIENTEDGE,L"LISTBOX",L"",WS_CHILD|WS_VISIBLE|WS_VSCROLL|LBS_NOTIFY|LBS_EXTENDEDSEL,
+        label(h,L"مخاطبان را با تیک کنار هر IP انتخاب کنید",95,12,355,28);
+        HWND contacts=CreateWindowExW(WS_EX_CLIENTEDGE,WC_LISTVIEWW,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|LVS_REPORT|LVS_SINGLESEL|LVS_SHOWSELALWAYS,
             25,48,410,175,h,(HMENU)ID_CONTACTS,nullptr,nullptr);
+        ListView_SetExtendedListViewStyle(contacts,LVS_EX_CHECKBOXES|LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
+        LVCOLUMNW col={};col.mask=LVCF_TEXT|LVCF_WIDTH;col.pszText=(LPWSTR)L"نام مخاطب";col.cx=205;ListView_InsertColumn(contacts,0,&col);col.pszText=(LPWSTR)L"IP";col.cx=180;ListView_InsertColumn(contacts,1,&col);
         label(h,L"نام همکار",365,235,80,24);
         CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,
             245,263,200,28,h,(HMENU)ID_NAME,nullptr,nullptr);
@@ -286,20 +288,17 @@ static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
             g_contacts.push_back({name,norm});save_contacts();refresh_book(h);SetWindowTextW(GetDlgItem(h,ID_NAME),L"");SetWindowTextW(GetDlgItem(h,ID_CONTACT_IP),L"");return 0;
         }
         if(LOWORD(w)==ID_DELETE) {
-            int i=(int)SendDlgItemMessageW(h,ID_CONTACTS,LB_GETCURSEL,0,0);
-            if(i!=LB_ERR){g_contacts.erase(g_contacts.begin()+i);save_contacts();refresh_book(h);}return 0;
+            int i=ListView_GetNextItem(GetDlgItem(h,ID_CONTACTS),-1,LVNI_SELECTED);
+            if(i>=0&&(size_t)i<g_contacts.size()){g_contacts.erase(g_contacts.begin()+i);save_contacts();refresh_book(h);}return 0;
         }
         if(LOWORD(w)==ID_USE) {
-            HWND list=GetDlgItem(h,ID_CONTACTS);
-            int count=(int)SendMessageW(list,LB_GETSELCOUNT,0,0);
-            if(count<=0){MessageBoxW(h,L"یک یا چند مخاطب را انتخاب کنید.",L"دفترچه مخاطبان",MB_OK|MB_ICONINFORMATION);return 0;}
-            std::vector<int> selected((size_t)count);
-            SendMessageW(list,LB_GETSELITEMS,(WPARAM)count,(LPARAM)selected.data());
+             HWND list=GetDlgItem(h,ID_CONTACTS);
             std::vector<std::wstring> chosen;
-            for(int index:selected)if(index>=0&&(size_t)index<g_contacts.size() && allowed_target_ip(g_contacts[(size_t)index].ip))chosen.push_back(g_contacts[(size_t)index].ip);
+            for(int index=0;index<ListView_GetItemCount(list);++index)if(ListView_GetCheckState(list,index) && (size_t)index<g_contacts.size() && allowed_target_ip(g_contacts[(size_t)index].ip))chosen.push_back(g_contacts[(size_t)index].ip);
             if(chosen.empty()){MessageBoxW(h,L"مخاطب انتخاب‌شده IP مجاز ندارد.",L"دفترچه مخاطبان",MB_OK|MB_ICONWARNING);return 0;}
             set_ip(chosen.front());
             g_target_hosts=chosen;
+            if(g_targets_info){std::wstring display=L"مقصدهای انتخاب‌شده: ";for(size_t i=0;i<chosen.size();++i){if(i)display+=L"  |  ";display+=chosen[i];}SetWindowTextW(g_targets_info,display.c_str());}
             DestroyWindow(h);g_book=nullptr;return 0;
         }
         return 0;
@@ -398,7 +397,9 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         g_reject=CreateWindowExW(0,L"BUTTON",L"رد درخواست",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,490,370,150,32,h,(HMENU)ID_REJECT,nullptr,nullptr);
         ShowWindow(g_download,SW_HIDE);ShowWindow(g_reject,SW_HIDE);
         SendMessageW(send,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(openFolder,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(history,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_pending_info,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_download,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_reject,WM_SETFONT,(WPARAM)f,TRUE);
-        g_file_info=CreateWindowExW(0,L"STATIC",L"هنوز فایلی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,205,600,24,h,nullptr,nullptr,nullptr);
+        g_targets_info=CreateWindowExW(0,L"STATIC",L"مقصدهای انتخاب‌شده: هنوز مخاطبی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,205,600,24,h,nullptr,nullptr,nullptr);
+        SendMessageW(g_targets_info,WM_SETFONT,(WPARAM)f,TRUE);
+        g_file_info=CreateWindowExW(0,L"STATIC",L"هنوز فایلی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,235,600,24,h,nullptr,nullptr,nullptr);
         SendMessageW(g_file_info,WM_SETFONT,(WPARAM)f,TRUE);
         g_status=CreateWindowExW(WS_EX_CLIENTEDGE,L"STATIC",L"آماده به کار",WS_CHILD|WS_VISIBLE|SS_LEFT|SS_CENTERIMAGE,35,455,630,34,h,(HMENU)502,nullptr,nullptr);
         g_progress=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,45,430,560,18,h,nullptr,nullptr,nullptr);
@@ -452,7 +453,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     return DefWindowProcW(h,m,w,l);
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
-    INITCOMMONCONTROLSEX ic={sizeof(ic),ICC_PROGRESS_CLASS};InitCommonControlsEx(&ic);
+    INITCOMMONCONTROLSEX ic={sizeof(ic),ICC_PROGRESS_CLASS|ICC_LISTVIEW_CLASSES};InitCommonControlsEx(&ic);
     WNDCLASSW c={};c.hInstance=inst;c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
     c.lpfnWndProc=MainProc;c.lpszClassName=MAIN_CLASS;if(!RegisterClassW(&c))return 2;
     c.lpfnWndProc=BookProc;c.lpszClassName=BOOK_CLASS;if(!RegisterClassW(&c))return 4;

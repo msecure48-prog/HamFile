@@ -420,7 +420,7 @@ static LRESULT CALLBACK SettingsProc(HWND h,UINT m,WPARAM w,LPARAM l) {
             WritePrivateProfileStringW(L"Settings",L"SharedKey",g_key.c_str(),file.c_str());
             WritePrivateProfileStringW(L"Settings",L"ReceiveDir",g_receive_dir.c_str(),file.c_str());
             WritePrivateProfileStringW(L"Settings",L"AllowedSenders",g_allowed_senders.c_str(),file.c_str());
-            MessageBoxW(h,L"تنظیمات ذخیره شد. برای اعمال تغییر پورت، برنامه را یک‌بار ببندید و دوباره اجرا کنید.",L"تنظیمات",MB_OK|MB_ICONINFORMATION);
+            MessageBoxW(h,L"تنظیمات ذخیره شد. برای اعمال تغییرات شبکه و پوشه دریافت، برنامه را یک‌بار ببندید و دوباره اجرا کنید.",L"تنظیمات",MB_OK|MB_ICONINFORMATION);
             DestroyWindow(h);g_settings=nullptr;return 0;
         }
         if(LOWORD(w)==IDOK){DestroyWindow(h);g_settings=nullptr;return 0;}

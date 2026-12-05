@@ -57,7 +57,7 @@ class Receiver:
         try:
             ip = ipaddress.ip_address(peer)
             return any(ip in ipaddress.ip_network(item.strip(), strict=False)
-                       for item in raw.replace("\n", ",").split(",") if item.strip())
+                       for item in raw.replace("\\n", ",").split(",") if item.strip())
         except ValueError:
             return False
 
@@ -65,7 +65,7 @@ class Receiver:
         current = "—"
         size = 0
         try:
-            conn.settimeout(120)
+            conn.settimeout(180)
             if not self._ip_allowed(peer):
                 raise TransferError("IP فرستنده در فهرست مجاز نیست.")
             challenge = secrets.token_bytes(32)
@@ -83,18 +83,43 @@ class Receiver:
             if not isinstance(files, list) or not files or len(files) > 100:
                 raise TransferError("فهرست فایل‌ها معتبر نیست.")
             limit = int(self.config.get("max_file_mb", 1024)) * 1024 * 1024
-            total = sum(int(item.get("size", -1)) for item in files)
-            if total < 0 or total > limit:
+            normalized = []
+            total = 0
+            for item in files:
+                if not isinstance(item, dict):
+                    raise TransferError("مشخصات فایل نامعتبر است.")
+                name = safe_name(item.get("name", ""))
+                file_size = int(item.get("size", -1))
+                expected_hash = str(item.get("sha256", ""))
+                if file_size < 0 or len(expected_hash) != 64:
+                    raise TransferError("مشخصات فایل نامعتبر است.")
+                normalized.append({"name": name, "size": file_size})
+                total += file_size
+            if total > limit:
                 raise TransferError("حجم کل فایل‌ها از سقف مجاز بیشتر است.")
+
+            # Ask the user before accepting any file bytes.
+            approval = {"event": threading.Event(), "accepted": False}
+            request = {
+                "type": "incoming_request",
+                "peer": peer,
+                "files": normalized,
+                "total_size": total,
+                "approval": approval,
+            }
+            self.notify(request)
+            if not approval["event"].wait(180):
+                raise TransferError("مهلت تأیید دریافت به پایان رسید.")
+            if not approval["accepted"]:
+                raise TransferError("گیرنده درخواست دریافت را رد کرد.")
+
             folder = Path(self.config["receive_dir"]).expanduser()
             folder.mkdir(parents=True, exist_ok=True)
-            send_json(conn, {"ok": True})
-            for item in files:
-                current = safe_name(item.get("name", ""))
-                size = int(item.get("size", -1))
+            send_json(conn, {"ok": True, "approved": True})
+            for item, metadata in zip(files, normalized):
+                current = metadata["name"]
+                size = metadata["size"]
                 expected_hash = str(item.get("sha256", ""))
-                if size < 0 or size > limit or len(expected_hash) != 64:
-                    raise TransferError("مشخصات فایل نامعتبر است.")
                 target = folder / current
                 stem, suffix, index = target.stem, target.suffix, 1
                 while target.exists():

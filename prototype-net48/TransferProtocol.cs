@@ -100,7 +100,7 @@ namespace HamFilePrototype
                     if (read <= 0)
                         throw new IOException("ارتباط هنگام دریافت فایل قطع شد.");
                     output.Write(buffer, 0, read);
-                    sha.TransformBlock(buffer, 0, read, null, 0);
+                    sha.TransformBlock(buffer, 0, read, buffer, 0);
                     remaining -= read;
                 }
                 sha.TransformFinalBlock(new byte[0], 0, 0);

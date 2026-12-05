@@ -32,6 +32,7 @@ struct ProgressUpdate { uint64_t sent, total; };
 struct PendingFile { std::wstring name, sender; uint64_t size; };
 
 static HWND g_main_window=nullptr;
+static HWND g_clock_label=nullptr;
 static HWND g_message_box=nullptr;
 static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr,g_file_info=nullptr,g_targets_info=nullptr,g_progress=nullptr,g_pending_info=nullptr,g_download=nullptr,g_reject=nullptr;
 static std::wstring g_selected_path;
@@ -54,6 +55,39 @@ static HBRUSH g_bg=nullptr,g_card=nullptr,g_white=nullptr,g_teal=nullptr,g_blue=
 static HBRUSH g_popup_bg=nullptr,g_popup_white=nullptr;
 static HFONT g_popup_font=nullptr;
 static HFONT g_ui_font=nullptr;
+static std::wstring persian_digits(const std::wstring& value) {
+    static const wchar_t* digits[]= {L"۰",L"۱",L"۲",L"۳",L"۴",L"۵",L"۶",L"۷",L"۸",L"۹"};
+    std::wstring out;
+    for(wchar_t c:value) {
+        if(c>=L'0' && c<=L'9') out+=digits[c-L'0'];
+        else out+=c;
+    }
+    return out;
+}
+static void update_jalali_clock() {
+    if(!g_clock_label) return;
+    SYSTEMTIME now; GetLocalTime(&now);
+    static const wchar_t* weekdays[]={L"یکشنبه",L"دوشنبه",L"سه‌شنبه",L"چهارشنبه",L"پنجشنبه",L"جمعه",L"شنبه"};
+    int gy=now.wYear, gm=now.wMonth, gd=now.wDay;
+    static const int month_days[]={31,28,31,30,31,30,31,31,30,31,30,31};
+    int y=gy-1600, m=gm-1, d=gd-1;
+    int day_no=365*y+(y+3)/4-(y+99)/100+(y+399)/400;
+    for(int i=0;i<m;++i) day_no+=month_days[i];
+    if(m>1 && ((gy%4==0 && gy%100!=0) || gy%400==0)) ++day_no;
+    day_no+=d;
+    int j_day_no=day_no-79;
+    int j_np=j_day_no/12053; j_day_no%=12053;
+    int jy=979+33*j_np+4*(j_day_no/1461); j_day_no%=1461;
+    if(j_day_no>=366) { jy+=(j_day_no-1)/365; j_day_no=(j_day_no-1)%365; }
+    int jm, jd;
+    if(j_day_no<186) { jm=1+j_day_no/31; jd=1+j_day_no%31; }
+    else { jm=7+(j_day_no-186)/30; jd=1+(j_day_no-186)%30; }
+    wchar_t date[32], time[24];
+    wsprintfW(date,L"%04d/%02d/%02d",jy,jm,jd);
+    wsprintfW(time,L"%02u:%02u:%02u",now.wHour,now.wMinute,now.wSecond);
+    std::wstring value=std::wstring(weekdays[now.wDayOfWeek])+L"  |  "+persian_digits(date)+L"  |  ساعت "+persian_digits(time);
+    SetWindowTextW(g_clock_label,value.c_str());
+}
 static std::wstring app_file(const wchar_t* name) {
     wchar_t p[MAX_PATH]={}; GetModuleFileNameW(nullptr,p,MAX_PATH);
     std::wstring s(p); size_t n=s.find_last_of(L"\\/");
@@ -463,7 +497,10 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         g_ui_font=CreateFontW(17,0,0,0,FW_MEDIUM,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         HFONT f=CreateFontW(15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         HFONT big=CreateFontW(23,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-        HWND title=label(h,L"هم‌فایل | انتقال فایل در شبکه داخلی",590,18,285,35);SendMessageW(title,WM_SETFONT,(WPARAM)big,TRUE);
+        HWND title=label(h,L"هم‌فایل",700,18,175,35);SendMessageW(title,WM_SETFONT,(WPARAM)big,TRUE);
+        g_clock_label=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_LEFT,25,22,540,28,h,nullptr,nullptr,nullptr);
+        SendMessageW(g_clock_label,WM_SETFONT,(WPARAM)f,TRUE);
+        update_jalali_clock();SetTimer(h,1,1000,nullptr);
         CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,25,65,870,82,h,(HMENU)500,nullptr,nullptr);
         label(h,L"IP مقصد",790,77,80,22);
         // IP octets must read left-to-right, independent of the Persian RTL layout.
@@ -551,11 +588,13 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         SetBkColor(dc,RGB(48,112,190));return (LRESULT)g_blue;
     }
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)w,&r,g_bg);return 1;}
+    case WM_TIMER: if(w==1) update_jalali_clock(); return 0;
     case WM_DONE:finish(h,(Result*)l);return 0;
     case WM_PROGRESS:{ProgressUpdate* p=(ProgressUpdate*)l;if(p){int v=p->total? (int)(((double)p->sent*1000.0)/(double)p->total):1000;SendMessageW(g_progress,PBM_SETPOS,v,0);delete p;}return 0;}
     case WM_FILE_PENDING:{PendingFile* p=(PendingFile*)l;if(p){g_pending_sender=p->sender;std::wstring info=L"فایل: "+p->name+L"\nفرستنده: "+p->sender+L" | حجم: "+std::to_wstring(p->size)+L" بایت";SetWindowTextW(g_pending_info,info.c_str());EnableWindow(g_download,TRUE);EnableWindow(g_reject,TRUE);EnableWindow(g_accept_group,TRUE);ShowWindow(g_download,SW_SHOW);ShowWindow(g_reject,SW_SHOW);ShowWindow(g_accept_group,SW_SHOW);set_status(L"درخواست دریافت؛ دریافت تکی یا گروهی را انتخاب کنید.");MessageBeep(MB_ICONASTERISK);delete p;}return 0;}
     case WM_FILE_RECEIVED:{std::wstring* p=(std::wstring*)l;if(p){if(std::find(g_received_paths.begin(),g_received_paths.end(),*p)==g_received_paths.end())g_received_paths.push_back(*p);refresh_received_list();set_status((L"فایل دریافت شد: "+*p).c_str());SetWindowTextW(g_pending_info,L"دریافت کامل شد.");ShowWindow(g_download,SW_HIDE);ShowWindow(g_reject,SW_HIDE);ShowWindow(g_accept_group,SW_HIDE);MessageBeep(MB_ICONASTERISK);delete p;}return 0;}
     case WM_DESTROY:
+        KillTimer(h,1);
         if(g_bg)DeleteObject(g_bg);if(g_card)DeleteObject(g_card);if(g_white)DeleteObject(g_white);if(g_teal)DeleteObject(g_teal);if(g_blue)DeleteObject(g_blue);if(g_ui_font)DeleteObject(g_ui_font);
         if(g_approval_event){CloseHandle(g_approval_event);g_approval_event=nullptr;}
         PostQuitMessage(0);return 0;

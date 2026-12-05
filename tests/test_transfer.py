@@ -23,7 +23,14 @@ class TransferIntegrationTests(unittest.TestCase):
                 "allowed_senders": "127.0.0.1/32",
                 "max_file_mb": 10,
             }
-            receiver = Receiver(config)
+            def approve_request(message):
+                if isinstance(message, dict) and message.get("type") == "incoming_request":
+                    approval = message["approval"]
+                    approval["accepted"] = True
+                    approval["selected_indices"] = [0]
+                    approval["event"].set()
+
+            receiver = Receiver(config, notify=approve_request)
             with patch("hamfile.receiver.add_history"), patch("hamfile.sender.add_history"):
                 receiver.start()
                 try:

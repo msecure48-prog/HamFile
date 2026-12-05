@@ -111,7 +111,7 @@ static void append_history(const std::wstring& line) {
     std::wstring row=stamp+line+L"\r\n";
     int n=WideCharToMultiByte(CP_UTF8,0,row.c_str(),(int)row.size(),nullptr,0,nullptr,nullptr);
     if(n<=0)return;
-    std::string bytes((size_t)n,'\\0');
+    std::string bytes((size_t)n,'\0');
     if(!WideCharToMultiByte(CP_UTF8,0,row.c_str(),(int)row.size(),&bytes[0],n,nullptr,nullptr))return;
     std::wstring path=app_file(L"history.log");
     HANDLE file=CreateFileW(path.c_str(),FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);

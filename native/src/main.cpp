@@ -87,12 +87,6 @@ static void update_jalali_clock() {
     std::wstring value=std::wstring(weekdays[now.wDayOfWeek])+L"  |  "+persian_digits(date)+L"  |  ساعت "+persian_digits(time);
     SetWindowTextW(g_clock_label,value.c_str());
 }
-static std::wstring exe_file(const wchar_t* name) {
-    wchar_t p[MAX_PATH]={}; GetModuleFileNameW(nullptr,p,MAX_PATH);
-    std::wstring s(p); size_t n=s.find_last_of(L"\\/");
-    s=n==std::wstring::npos?L".":s.substr(0,n);
-    s+=L"\\"; s+=name; return s;
-}
 static std::wstring app_file(const wchar_t* name) {
     std::wstring base=g_data_dir.empty()?g_legacy_exe_dir:g_data_dir;
     if(base.empty()) base=L".";

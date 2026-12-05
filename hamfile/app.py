@@ -1,7 +1,6 @@
 import ipaddress
 import os
 import queue
-import secrets
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -30,9 +29,6 @@ class HamFileApp:
         self.root.minsize(900, 630)
         self.root.configure(bg="#f1f5f9")
         self.config = load_config()
-        if not self.config.get("shared_secret"):
-            self.config["shared_secret"] = secrets.token_urlsafe(32)
-            save_config(self.config)
         init_db()
         self.events = queue.Queue()
         self.files = []
@@ -344,11 +340,9 @@ class HamFileApp:
     def _build_settings(self):
         self._section(self.settings_tab, "تنظیمات", "پورت و مسیر ذخیره فایل‌های دریافتی")
         self.port_var = tk.StringVar(value=str(self.config["port"]))
-        self.secret_var = tk.StringVar(value=self.config["shared_secret"])
         self.folder_var = tk.StringVar(value=self.config["receive_dir"])
         self.allowed_var = tk.StringVar(value=self.config.get("allowed_senders", "10.102.62.0/24,10.102.162.0/24"))
         self._setting_entry(self.settings_tab, "پورت TCP", self.port_var)
-        self._setting_entry(self.settings_tab, "رمز مشترک شبکه (باید در همه رایانه‌ها یکسان باشد)", self.secret_var)
         self._setting_entry(self.settings_tab, "پوشه دریافت", self.folder_var)
         self._setting_entry(self.settings_tab, "محدوده IPهای مجاز فرستنده", self.allowed_var)
         tk.Button(self.settings_tab, text="انتخاب پوشه دریافت", command=self.choose_folder,
@@ -385,10 +379,7 @@ class HamFileApp:
             port = int(self.port_var.get())
             if not 1024 <= port <= 65535:
                 raise ValueError("پورت باید بین 1024 تا 65535 باشد.")
-            if len(self.secret_var.get()) < 16:
-                raise ValueError("رمز مشترک شبکه باید حداقل 16 نویسه داشته باشد.")
-            self.config.update({"port": port, "shared_secret": self.secret_var.get(),
-                                "receive_dir": self.folder_var.get(),
+            self.config.update({"port": port, "receive_dir": self.folder_var.get(),
                                 "allowed_senders": self.allowed_var.get()})
             save_config(self.config)
             messagebox.showinfo("تنظیمات", "تنظیمات ذخیره شد. اگر دریافت فعال است، آن را متوقف و دوباره فعال کن.")

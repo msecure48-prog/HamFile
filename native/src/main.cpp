@@ -10,6 +10,7 @@
 #include <process.h>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include <cstdlib>
 #include "transfer.h"
 
@@ -431,44 +432,55 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         g_bg=CreateSolidBrush(RGB(242,247,252));g_card=CreateSolidBrush(RGB(255,255,255));
         g_white=CreateSolidBrush(RGB(255,255,255));g_teal=CreateSolidBrush(RGB(0,145,130));g_blue=CreateSolidBrush(RGB(56,112,190));
         g_ui_font=CreateFontW(17,0,0,0,FW_MEDIUM,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-        HFONT f=CreateFontW(15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Tahoma");
-        HFONT big=CreateFontW(22,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Tahoma");
-        HWND t=label(h,L"هم‌فایل",520,18,140,34);SendMessageW(t,WM_SETFONT,(WPARAM)big,TRUE);
-        
-        // Two compact functional sections on one page
-        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,30,78,640,190,h,(HMENU)500,nullptr,nullptr);
-        HWND sendTitle=label(h,L"ارسال فایل",535,88,115,25);SendMessageW(sendTitle,WM_SETFONT,(WPARAM)f,TRUE);
-        label(h,L"IP مقصد",565,125,85,22);
-        const int x[4]={470,390,310,230};
+        HFONT f=CreateFontW(15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        HFONT big=CreateFontW(23,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        HWND title=label(h,L"هم‌فایل | انتقال فایل در شبکه داخلی",590,18,285,35);SendMessageW(title,WM_SETFONT,(WPARAM)big,TRUE);
+        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,25,65,870,82,h,(HMENU)500,nullptr,nullptr);
+        label(h,L"IP مقصد",790,77,80,22);
+        const int x[4]={680,600,520,440};
         for(int i=0;i<4;++i){
-            g_octet[i]=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",
-                WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_CENTER|ES_NUMBER|ES_AUTOHSCROLL,x[i],153,58,30,h,(HMENU)(INT_PTR)(210+i),nullptr,nullptr);
-            SendMessageW(g_octet[i],EM_SETLIMITTEXT,3,0);SendMessageW(g_octet[i],WM_SETFONT,(WPARAM)f,TRUE);
-            if(i<3){HWND dot=CreateWindowExW(0,L"STATIC",L".",WS_CHILD|WS_VISIBLE|SS_CENTER,x[i]-20,153,16,30,h,nullptr,nullptr,nullptr);SendMessageW(dot,WM_SETFONT,(WPARAM)big,TRUE);}
+            g_octet[i]=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_CENTER|ES_NUMBER|ES_AUTOHSCROLL,x[i],104,58,30,h,(HMENU)(INT_PTR)(210+i),nullptr,nullptr);
+            SendMessageW(g_octet[i],EM_SETLIMITTEXT,3,0);
+            if(i<3){HWND dot=CreateWindowExW(0,L"STATIC",L".",WS_CHILD|WS_VISIBLE|SS_CENTER,x[i]-20,104,16,30,h,nullptr,nullptr,nullptr);SendMessageW(dot,WM_SETFONT,(WPARAM)big,TRUE);}
         }
-        HWND book=CreateWindowExW(0,L"BUTTON",L"▤",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,155,153,58,30,h,(HMENU)ID_BOOK,nullptr,nullptr);
-        SendMessageW(book,WM_SETFONT,(WPARAM)big,TRUE);
-        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,30,282,640,125,h,(HMENU)501,nullptr,nullptr);
-        HWND receiveTitle=label(h,L"دریافت فایل",535,290,115,24);SendMessageW(receiveTitle,WM_SETFONT,(WPARAM)f,TRUE);
-        HWND send=CreateWindowExW(0,L"BUTTON",L"انتخاب فایل و ارسال",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,490,325,160,34,h,(HMENU)ID_SEND,nullptr,nullptr);
-        HWND openFolder=CreateWindowExW(0,L"BUTTON",L"پوشه دریافتی",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,245,370,145,32,h,(HMENU)ID_OPEN_FOLDER,nullptr,nullptr);
-        HWND history=CreateWindowExW(0,L"BUTTON",L"تاریخچه",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,55,410,110,32,h,(HMENU)ID_HISTORY,nullptr,nullptr);
-        g_pending_info=CreateWindowExW(0,L"STATIC",L"در انتظار فایل...",WS_CHILD|WS_VISIBLE|SS_LEFT,225,320,250,52,h,nullptr,nullptr,nullptr);
-        g_download=CreateWindowExW(0,L"BUTTON",L"دانلود فایل",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,490,325,150,34,h,(HMENU)ID_DOWNLOAD,nullptr,nullptr);
-        g_reject=CreateWindowExW(0,L"BUTTON",L"رد درخواست",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,490,370,150,32,h,(HMENU)ID_REJECT,nullptr,nullptr);
+        HWND book=CreateWindowExW(0,L"BUTTON",L"دفترچه مخاطبان",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,245,102,165,34,h,(HMENU)ID_BOOK,nullptr,nullptr);
+        g_targets_info=CreateWindowExW(0,L"STATIC",L"مقصدهای انتخاب‌شده: هنوز مخاطبی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,155,820,25,h,nullptr,nullptr,nullptr);
+        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,25,185,420,405,h,(HMENU)501,nullptr,nullptr);
+        CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,465,185,430,405,h,(HMENU)502,nullptr,nullptr);
+        HWND sendTitle=label(h,L"فهرست فایل‌های ارسالی",255,195,175,25);
+        HWND add=CreateWindowExW(0,L"BUTTON",L"افزودن فایل",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,45,222,115,34,h,(HMENU)ID_ADD_FILES,nullptr,nullptr);
+        HWND send=CreateWindowExW(0,L"BUTTON",L"ارسال انتخابی",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,170,222,120,34,h,(HMENU)ID_SEND,nullptr,nullptr);
+        HWND sendAll=CreateWindowExW(0,L"BUTTON",L"ارسال همه",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,300,222,125,34,h,(HMENU)ID_SEND_ALL,nullptr,nullptr);
+        g_send_list=CreateWindowExW(WS_EX_CLIENTEDGE,WC_LISTVIEWW,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|LVS_REPORT|LVS_SHOWSELALWAYS,45,265,380,270,h,(HMENU)ID_CONTACTS,nullptr,nullptr);
+        ListView_SetExtendedListViewStyle(g_send_list,LVS_EX_CHECKBOXES|LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
+        LVCOLUMNW col={};col.mask=LVCF_TEXT|LVCF_WIDTH;col.pszText=(LPWSTR)L"نام فایل";col.cx=250;ListView_InsertColumn(g_send_list,0,&col);
+        col.pszText=(LPWSTR)L"حجم";col.cx=110;ListView_InsertColumn(g_send_list,1,&col);
+        g_file_info=CreateWindowExW(0,L"STATIC",L"برای ارسال، فایل‌ها را اضافه و تیک بزنید.",WS_CHILD|WS_VISIBLE|SS_LEFT,45,545,380,28,h,nullptr,nullptr,nullptr);
+        HWND receiveTitle=label(h,L"فهرست دریافت‌ها",760,195,115,25);
+        g_pending_info=CreateWindowExW(0,L"STATIC",L"در انتظار درخواست دریافت فایل...",WS_CHILD|WS_VISIBLE|SS_LEFT,485,222,390,42,h,nullptr,nullptr,nullptr);
+        g_download=CreateWindowExW(0,L"BUTTON",L"پذیرش دریافت",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,485,268,145,34,h,(HMENU)ID_DOWNLOAD,nullptr,nullptr);
+        g_reject=CreateWindowExW(0,L"BUTTON",L"رد درخواست",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,640,268,125,34,h,(HMENU)ID_REJECT,nullptr,nullptr);
         ShowWindow(g_download,SW_HIDE);ShowWindow(g_reject,SW_HIDE);
-        SendMessageW(send,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(openFolder,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(history,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_pending_info,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_download,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_reject,WM_SETFONT,(WPARAM)f,TRUE);
-        g_targets_info=CreateWindowExW(0,L"STATIC",L"مقصدهای انتخاب‌شده: هنوز مخاطبی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,205,600,24,h,nullptr,nullptr,nullptr);
-        SendMessageW(g_targets_info,WM_SETFONT,(WPARAM)f,TRUE);
-        g_file_info=CreateWindowExW(0,L"STATIC",L"هنوز فایلی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,235,600,24,h,nullptr,nullptr,nullptr);
-        SendMessageW(g_file_info,WM_SETFONT,(WPARAM)f,TRUE);
-        g_status=CreateWindowExW(WS_EX_CLIENTEDGE,L"STATIC",L"آماده به کار",WS_CHILD|WS_VISIBLE|SS_LEFT|SS_CENTERIMAGE,35,455,630,34,h,(HMENU)502,nullptr,nullptr);
-        g_progress=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,45,430,560,18,h,nullptr,nullptr,nullptr);
-        SendMessageW(g_progress,PBM_SETRANGE32,0,1000);SendMessageW(g_status,WM_SETFONT,(WPARAM)f,TRUE);
-        HWND gear=CreateWindowExW(0,L"BUTTON",L"⚙",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,615,410,48,42,h,(HMENU)ID_SETTINGS,nullptr,nullptr);
-        SendMessageW(gear,WM_SETFONT,(WPARAM)big,TRUE);
-        for(HWND child=GetWindow(h,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))SendMessageW(child,WM_SETFONT,(WPARAM)g_ui_font,TRUE);
-        SendMessageW(t,WM_SETFONT,(WPARAM)big,TRUE);return 0;
+        g_received_list=CreateWindowExW(WS_EX_CLIENTEDGE,WC_LISTVIEWW,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|LVS_REPORT|LVS_SHOWSELALWAYS,485,310,390,225,h,(HMENU)ID_RECEIVED_LIST,nullptr,nullptr);
+        ListView_SetExtendedListViewStyle(g_received_list,LVS_EX_CHECKBOXES|LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
+        col.pszText=(LPWSTR)L"نام فایل";col.cx=145;ListView_InsertColumn(g_received_list,0,&col);
+        col.pszText=(LPWSTR)L"مسیر ذخیره";col.cx=225;ListView_InsertColumn(g_received_list,1,&col);
+        HWND openReceived=CreateWindowExW(0,L"BUTTON",L"بازکردن فایل‌های انتخابی",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,485,545,195,34,h,(HMENU)ID_OPEN_RECEIVED,nullptr,nullptr);
+        HWND openFolder=CreateWindowExW(0,L"BUTTON",L"پوشه دریافت‌ها",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,690,545,185,34,h,(HMENU)ID_OPEN_RECEIVED_FOLDER,nullptr,nullptr);
+        g_progress=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,45,615,830,18,h,nullptr,nullptr,nullptr);
+        SendMessageW(g_progress,PBM_SETRANGE32,0,1000);
+        g_status=CreateWindowExW(WS_EX_CLIENTEDGE,L"STATIC",L"دریافت خودکار فعال خواهد شد.",WS_CHILD|WS_VISIBLE|SS_LEFT|SS_CENTERIMAGE,45,642,830,34,h,(HMENU)503,nullptr,nullptr);
+        HWND history=CreateWindowExW(0,L"BUTTON",L"تاریخچه انتقال‌ها",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,45,690,170,34,h,(HMENU)ID_HISTORY,nullptr,nullptr);
+        HWND gear=CreateWindowExW(0,L"BUTTON",L"تنظیمات",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,735,690,140,34,h,(HMENU)ID_SETTINGS,nullptr,nullptr);
+        HWND controls[]={book,add,send,sendAll,sendTitle,receiveTitle,g_targets_info,g_file_info,g_pending_info,openReceived,openFolder,history,gear};
+        for(HWND child:controls)if(child)SendMessageW(child,WM_SETFONT,(WPARAM)f,TRUE);
+        SendMessageW(title,WM_SETFONT,(WPARAM)big,TRUE);
+        for(HWND child=GetWindow(h,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
+            wchar_t cls[64]={};GetClassNameW(child,cls,64);
+            if(wcscmp(cls,L"Edit")==0)SendMessageW(child,WM_SETFONT,(WPARAM)f,TRUE);
+        }
+        load_received_files();refresh_received_list();
+        return 0;
     }
     case WM_COMMAND:
         if(LOWORD(w)==ID_ADD_FILES){add_files(h);return 0;}

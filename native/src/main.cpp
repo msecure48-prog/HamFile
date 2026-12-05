@@ -36,6 +36,7 @@ static HWND g_clock_label=nullptr;
 static HWND g_message_box=nullptr;
 static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr,g_file_info=nullptr,g_targets_info=nullptr,g_progress=nullptr,g_pending_info=nullptr,g_download=nullptr,g_reject=nullptr;
 static std::wstring g_selected_path;
+static std::wstring g_data_dir, g_legacy_exe_dir, g_default_receive_dir, g_legacy_receive_dir;
 static std::wstring g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";
 static unsigned short g_port=45872;
 static std::vector<Contact> g_contacts;
@@ -86,11 +87,68 @@ static void update_jalali_clock() {
     std::wstring value=std::wstring(weekdays[now.wDayOfWeek])+L"  |  "+persian_digits(date)+L"  |  ساعت "+persian_digits(time);
     SetWindowTextW(g_clock_label,value.c_str());
 }
-static std::wstring app_file(const wchar_t* name) {
+static std::wstring exe_file(const wchar_t* name) {
     wchar_t p[MAX_PATH]={}; GetModuleFileNameW(nullptr,p,MAX_PATH);
     std::wstring s(p); size_t n=s.find_last_of(L"\\/");
     s=n==std::wstring::npos?L".":s.substr(0,n);
     s+=L"\\"; s+=name; return s;
+}
+static std::wstring app_file(const wchar_t* name) {
+    std::wstring base=g_data_dir.empty()?g_legacy_exe_dir:g_data_dir;
+    if(base.empty()) base=L".";
+    return base+L"\\"+name;
+}
+static bool ensure_directory(const std::wstring& path) {
+    if(path.empty()) return false;
+    if(CreateDirectoryW(path.c_str(),nullptr)) return true;
+    return GetLastError()==ERROR_ALREADY_EXISTS;
+}
+static void copy_files_without_overwrite(const std::wstring& source,const std::wstring& target) {
+    if(source.empty()||target.empty()||source==target) return;
+    ensure_directory(target);
+    std::wstring pattern=source+L"\\*";
+    WIN32_FIND_DATAW data={}; HANDLE find=FindFirstFileW(pattern.c_str(),&data);
+    if(find==INVALID_HANDLE_VALUE) return;
+    do {
+        if(data.cFileName[0]==L'.' && (data.cFileName[1]==L'\\0' ||
+           (data.cFileName[1]==L'.' && data.cFileName[2]==L'\\0'))) continue;
+        if(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) continue;
+        std::wstring from=source+L"\\\"+data.cFileName;
+        std::wstring to=target+L"\\\"+data.cFileName;
+        CopyFileW(from.c_str(),to.c_str(),TRUE);
+    } while(FindNextFileW(find,&data));
+    FindClose(find);
+}
+static bool initialize_storage() {
+    wchar_t exe[MAX_PATH]={},local[MAX_PATH]={},documents[MAX_PATH]={};
+    if(!GetModuleFileNameW(nullptr,exe,MAX_PATH)) return false;
+    g_legacy_exe_dir=exe; size_t slash=g_legacy_exe_dir.find_last_of(L"\\/");
+    g_legacy_exe_dir=slash==std::wstring::npos?L".":g_legacy_exe_dir.substr(0,slash);
+    if(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA|CSIDL_FLAG_CREATE,nullptr,SHGFP_TYPE_CURRENT,local)!=S_OK)
+        return false;
+    if(SHGetFolderPathW(nullptr,CSIDL_PERSONAL|CSIDL_FLAG_CREATE,nullptr,SHGFP_TYPE_CURRENT,documents)!=S_OK)
+        return false;
+    g_data_dir=std::wstring(local)+L"\\HamFile";
+    if(!ensure_directory(g_data_dir)) return false;
+    g_default_receive_dir=std::wstring(documents)+L"\\HamFile\\Received";
+    ensure_directory(std::wstring(documents)+L"\\HamFile");
+    if(!ensure_directory(g_default_receive_dir)) return false;
+    g_legacy_receive_dir=g_legacy_exe_dir+L"\\Received";
+
+    const wchar_t* migrate[]={L"HamFile.ini",L"history.log"};
+    for(const wchar_t* name:migrate) {
+        std::wstring old_path=g_legacy_exe_dir+L"\\\"+name;
+        std::wstring new_path=g_data_dir+L"\\\"+name;
+        if(GetFileAttributesW(new_path.c_str())==INVALID_FILE_ATTRIBUTES)
+            CopyFileW(old_path.c_str(),new_path.c_str(),TRUE);
+    }
+    copy_files_without_overwrite(g_legacy_receive_dir,g_default_receive_dir);
+    std::wstring old_pending=g_legacy_receive_dir+L"\\.hamfile_pending";
+    std::wstring new_pending=g_data_dir+L"\\Pending";
+    ensure_directory(new_pending);
+    copy_files_without_overwrite(old_pending,new_pending);
+    SetFileAttributesW(new_pending.c_str(),FILE_ATTRIBUTE_HIDDEN);
+    return true;
 }
 static std::wstring get_text(HWND h) {
     int n=GetWindowTextLengthW(h); std::wstring s((size_t)n+1,L'\0');
@@ -175,7 +233,10 @@ static void load_settings() {
     GetPrivateProfileStringW(L"Settings",L"SharedKey",L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",key,2048,file.c_str()); g_key=key; if(g_key.empty())g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹";
     GetPrivateProfileStringW(L"Settings",L"ReceiveDir",L"",folder,MAX_PATH,file.c_str()); g_receive_dir=folder;
     GetPrivateProfileStringW(L"Settings",L"AllowedSenders",L"10.102.62.0/24,10.102.162.0/24",allowed,1024,file.c_str()); g_allowed_senders=allowed;
-    if(g_receive_dir.empty()) g_receive_dir=app_file(L"Received");
+    if(g_receive_dir.empty() || g_receive_dir==g_legacy_receive_dir) {
+        g_receive_dir=g_default_receive_dir;
+        WritePrivateProfileStringW(L"Settings",L"ReceiveDir",g_receive_dir.c_str(),file.c_str());
+    }
 }
 static void save_contacts() {
     std::wstring file=app_file(L"HamFile.ini");
@@ -286,8 +347,7 @@ static void refresh_received_list() {
     }
 }
 static std::wstring pending_folder() {
-    std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;
-    return folder+L"\\.hamfile_pending";
+    return (g_data_dir.empty()?app_file(L"Pending"):g_data_dir+L"\\Pending");
 }
 static void load_received_files() {
     g_received_paths.clear();
@@ -612,6 +672,10 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     c.lpfnWndProc=MainProc;c.lpszClassName=MAIN_CLASS;if(!RegisterClassW(&c))return 2;
     c.lpfnWndProc=BookProc;c.lpszClassName=BOOK_CLASS;if(!RegisterClassW(&c))return 4;
     c.lpfnWndProc=SettingsProc;c.lpszClassName=SETTINGS_CLASS;if(!RegisterClassW(&c))return 5;
+    if(!initialize_storage()) {
+        MessageBoxW(nullptr,L"ساخت مسیرهای ذخیره‌سازی برنامه ناموفق بود. دسترسی پوشه‌های کاربر را بررسی کنید.",L"هم‌فایل",MB_OK|MB_ICONERROR);
+        return 8;
+    }
     load_contacts();load_settings();
     g_approval_event=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     if(!g_approval_event)return 7;

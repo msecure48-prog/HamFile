@@ -22,7 +22,7 @@ static const UINT WM_FILE_RECEIVED=WM_APP+12;
 static const UINT WM_FILE_PENDING=WM_APP+13;
 enum { ID_SEND=101, ID_RECEIVE=102, ID_BOOK=103, ID_SETTINGS=104,
        ID_KEY=201, ID_SAVE_KEY=202, ID_PORT=203, ID_FOLDER=204, ID_ALLOWED=205, ID_BROWSE_FOLDER=206, ID_CONTACTS=301, ID_NAME=302,
-       ID_CONTACT_IP=303, ID_ADD=304, ID_DELETE=305, ID_USE=306, ID_OPEN_FOLDER=307, ID_DOWNLOAD=308, ID_HISTORY=309, ID_REJECT=310 };
+       ID_CONTACT_IP=303, ID_ADD=304, ID_DELETE=305, ID_USE=306, ID_OPEN_FOLDER=307, ID_DOWNLOAD=308, ID_HISTORY=309, ID_REJECT=310, ID_ADD_FILES=311, ID_SEND_ALL=312, ID_RECEIVED_LIST=313, ID_OPEN_RECEIVED=314, ID_OPEN_RECEIVED_FOLDER=315 };
 struct Contact { std::wstring name, ip; };
 struct Result { bool ok; std::wstring message; };
 struct SendTask { HWND hwnd; std::vector<std::wstring> hosts, paths; std::string key; unsigned short port; };
@@ -38,6 +38,9 @@ static std::wstring g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",g_receive_dir=
 static unsigned short g_port=45872;
 static std::vector<Contact> g_contacts;
 static std::vector<std::wstring> g_target_hosts;
+static std::vector<std::wstring> g_send_paths;
+static std::vector<std::wstring> g_received_paths;
+static HWND g_send_list=nullptr,g_received_list=nullptr;
 static bool g_busy=false;
 static bool g_receiving=false;
 static volatile LONG g_stop_receive=0;
@@ -154,6 +157,7 @@ static HWND label(HWND p,const wchar_t* t,int x,int y,int w,int h) {
 static void finish(HWND h,Result* r) {
     g_busy=false; EnableWindow(GetDlgItem(h,ID_SEND),TRUE);
     if(!g_receiving){if(g_download)ShowWindow(g_download,SW_HIDE);if(g_reject)ShowWindow(g_reject,SW_HIDE);if(g_pending_info)SetWindowTextW(g_pending_info,L"در انتظار فایل...");}
+    EnableWindow(GetDlgItem(h,ID_SEND_ALL),TRUE);
     set_status(r->message.c_str());
     MessageBoxW(h,r->message.c_str(),L"هم‌فایل",r->ok?MB_OK|MB_ICONINFORMATION:MB_OK|MB_ICONERROR);delete r;
 }
@@ -215,7 +219,70 @@ static unsigned __stdcall receive_worker(void* raw) {
     if(r->ok)r->message=L"دریافت متوقف شد؛ تعداد فایل‌های دریافت‌شده: "+std::to_wstring(count)+L" | درخواست‌های ناموفق/ردشده: "+std::to_wstring(rejected);
     g_receiving=false;PostMessageW(t->hwnd,WM_DONE,0,(LPARAM)r);delete t;return 0;
 }
-static void start_send(HWND h) {
+static std::wstring leaf_name(const std::wstring& path) {
+    size_t p=path.find_last_of(L"\\/");
+    return p==std::wstring::npos?path:path.substr(p+1);
+}
+static void refresh_send_list() {
+    if(!g_send_list)return;
+    ListView_DeleteAllItems(g_send_list);
+    for(size_t i=0;i<g_send_paths.size();++i) {
+        LVITEMW item={};item.mask=LVIF_TEXT;item.iItem=(int)i;
+        std::wstring name=leaf_name(g_send_paths[i]);item.pszText=(LPWSTR)name.c_str();
+        ListView_InsertItem(g_send_list,&item);
+        WIN32_FILE_ATTRIBUTE_DATA data={};
+        std::wstring size=L"—";
+        if(GetFileAttributesExW(g_send_paths[i].c_str(),GetFileExInfoStandard,&data)) {
+            ULARGE_INTEGER n;n.HighPart=data.nFileSizeHigh;n.LowPart=data.nFileSizeLow;
+            size=std::to_wstring(n.QuadPart)+L" بایت";
+        }
+        ListView_SetItemText(g_send_list,(int)i,1,(LPWSTR)size.c_str());
+        ListView_SetCheckState(g_send_list,(int)i,TRUE);
+    }
+}
+static void add_files(HWND h) {
+    std::vector<wchar_t> buffer(32768,L'\0');OPENFILENAMEW ofn={};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=h;
+    ofn.lpstrFile=buffer.data();ofn.nMaxFile=(DWORD)buffer.size();ofn.lpstrFilter=L"همه فایل‌ها (*.*)\0*.*\0\0";
+    ofn.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_ALLOWMULTISELECT|OFN_EXPLORER;ofn.lpstrTitle=L"افزودن فایل به فهرست ارسال";
+    if(!GetOpenFileNameW(&ofn))return;
+    std::vector<std::wstring> paths;wchar_t* p=buffer.data();std::wstring first=p;p+=first.size()+1;
+    if(*p==L'\0')paths.push_back(first);
+    else {while(*p){paths.push_back(first+L"\\"+p);p+=wcslen(p)+1;}}
+    for(const auto& path:paths)if(std::find(g_send_paths.begin(),g_send_paths.end(),path)==g_send_paths.end())g_send_paths.push_back(path);
+    refresh_send_list();
+    if(g_file_info)SetWindowTextW(g_file_info,(L"تعداد فایل‌های فهرست: "+std::to_wstring(g_send_paths.size())).c_str());
+}
+static void refresh_received_list() {
+    if(!g_received_list)return;
+    ListView_DeleteAllItems(g_received_list);
+    for(size_t i=0;i<g_received_paths.size();++i) {
+        LVITEMW item={};item.mask=LVIF_TEXT;item.iItem=(int)i;
+        std::wstring name=leaf_name(g_received_paths[i]);item.pszText=(LPWSTR)name.c_str();
+        ListView_InsertItem(g_received_list,&item);
+        ListView_SetItemText(g_received_list,(int)i,1,(LPWSTR)g_received_paths[i].c_str());
+    }
+}
+static void load_received_files() {
+    g_received_paths.clear();
+    std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;
+    std::wstring pattern=folder+L"\\*";
+    WIN32_FIND_DATAW data;HANDLE find=FindFirstFileW(pattern.c_str(),&data);
+    if(find!=INVALID_HANDLE_VALUE) {
+        do {if(!(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))g_received_paths.push_back(folder+L"\\"+data.cFileName);} while(FindNextFileW(find,&data));
+        FindClose(find);
+    }
+}
+static void open_selected_received(HWND h) {
+    if(!g_received_list)return;
+    bool opened=false;
+    for(int i=0;i<ListView_GetItemCount(g_received_list);++i) {
+        if(ListView_GetCheckState(g_received_list,i) || ListView_GetItemState(g_received_list,i,LVIS_SELECTED)) {
+            if((size_t)i<g_received_paths.size()){ShellExecuteW(h,L"open",g_received_paths[i].c_str(),nullptr,nullptr,SW_SHOWNORMAL);opened=true;}
+        }
+    }
+    if(!opened)MessageBoxW(h,L"یک یا چند فایل دریافتی را انتخاب کنید.",L"دریافت‌ها",MB_OK|MB_ICONINFORMATION);
+}
+static void start_send(HWND h,bool all_files=false) {
     if(g_busy)return;std::wstring host;
     if(g_target_hosts.empty()) {
         if(!current_ip(host) || !allowed_target_ip(host)){MessageBoxW(h,L"IP مقصد را کامل و از یکی از دو محدوده مجاز 10.102.62.x یا 10.102.162.x وارد کنید.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
@@ -223,24 +290,18 @@ static void start_send(HWND h) {
         for(const auto& target:g_target_hosts)if(!allowed_target_ip(target)){MessageBoxW(h,L"یکی از مخاطبان خارج از محدوده مجاز شبکه است.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
     }
     if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید (حداقل ۱۶ نویسه).",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
-    std::vector<wchar_t> buffer(32768,L'\0');OPENFILENAMEW ofn={};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=h;
-    ofn.lpstrFile=buffer.data();ofn.nMaxFile=(DWORD)buffer.size();ofn.lpstrFilter=L"همه فایل‌ها (*.*)\0*.*\0\0";
-    ofn.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_ALLOWMULTISELECT|OFN_EXPLORER;ofn.lpstrTitle=L"انتخاب یک یا چند فایل برای ارسال";
-    if(!GetOpenFileNameW(&ofn))return;
-    std::vector<std::wstring> paths;wchar_t* p=buffer.data();std::wstring first=p;p+=first.size()+1;
-    if(*p==L'\0')paths.push_back(first);
-    else {while(*p){paths.push_back(first+L"\\"+p);p+=wcslen(p)+1;}}
-    if(paths.empty())return;
-    g_selected_path=paths.front();
-    if(g_file_info) {std::wstring display=L"تعداد فایل انتخاب‌شده: "+std::to_wstring(paths.size())+L" | "+g_selected_path;
-        if(paths.size()>1)display+=L" و "+std::to_wstring(paths.size()-1)+L" فایل دیگر";SetWindowTextW(g_file_info,display.c_str());}
+    std::vector<std::wstring> paths;
+    if(all_files)paths=g_send_paths;
+    else if(g_send_list)for(int i=0;i<ListView_GetItemCount(g_send_list);++i)
+        if(ListView_GetCheckState(g_send_list,i) && (size_t)i<g_send_paths.size())paths.push_back(g_send_paths[(size_t)i]);
+    if(paths.empty()){MessageBoxW(h,L"برای ارسال، یک یا چند فایل را در فهرست تیک بزنید.",L"ارسال فایل",MB_OK|MB_ICONINFORMATION);return;}
     SendTask* t=new SendTask();t->hwnd=h;t->hosts=g_target_hosts.empty()?std::vector<std::wstring>{host}:g_target_hosts;t->paths=paths;t->key=utf8(g_key);t->port=g_port;
     if(t->key.empty()){delete t;return;}
-    g_busy=true;EnableWindow(GetDlgItem(h,ID_SEND),FALSE);
-    set_status(L"در حال اتصال و ارسال فایل...");
+    g_busy=true;EnableWindow(GetDlgItem(h,ID_SEND),FALSE);EnableWindow(GetDlgItem(h,ID_SEND_ALL),FALSE);
+    set_status(L"در حال اتصال و ارسال فایل‌های انتخاب‌شده...");
     if(g_progress) SendMessageW(g_progress,PBM_SETPOS,0,0);
     uintptr_t th=_beginthreadex(nullptr,0,send_worker,t,0,nullptr);
-    if(!th){delete t;g_busy=false;EnableWindow(GetDlgItem(h,ID_SEND),TRUE);set_status(L"شروع ارسال ناموفق بود.");}
+    if(!th){delete t;g_busy=false;EnableWindow(GetDlgItem(h,ID_SEND),TRUE);EnableWindow(GetDlgItem(h,ID_SEND_ALL),TRUE);set_status(L"شروع ارسال ناموفق بود.");}
     else CloseHandle((HANDLE)th);
 }
 static void start_receive(HWND h) {
@@ -410,7 +471,11 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         SendMessageW(t,WM_SETFONT,(WPARAM)big,TRUE);return 0;
     }
     case WM_COMMAND:
-        if(LOWORD(w)==ID_SEND){start_send(h);return 0;}
+        if(LOWORD(w)==ID_ADD_FILES){add_files(h);return 0;}
+        if(LOWORD(w)==ID_SEND){start_send(h,false);return 0;}
+        if(LOWORD(w)==ID_SEND_ALL){start_send(h,true);return 0;}
+        if(LOWORD(w)==ID_OPEN_RECEIVED){open_selected_received(h);return 0;}
+        if(LOWORD(w)==ID_OPEN_RECEIVED_FOLDER){std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;ShellExecuteW(h,L"open",folder.c_str(),nullptr,nullptr,SW_SHOWNORMAL);return 0;}
         if(HIWORD(w)==EN_CHANGE && (LOWORD(w)>=210 && LOWORD(w)<=213)){g_target_hosts.clear();return 0;}
         if(LOWORD(w)==ID_OPEN_FOLDER){std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;CreateDirectoryW(folder.c_str(),nullptr);ShellExecuteW(h,L"open",folder.c_str(),nullptr,nullptr,SW_SHOWNORMAL);return 0;}
         if(LOWORD(w)==ID_HISTORY){std::wstring path=app_file(L"history.log");HANDLE f=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);if(f!=INVALID_HANDLE_VALUE)CloseHandle(f);ShellExecuteW(h,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL);return 0;}
@@ -444,7 +509,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     case WM_DONE:finish(h,(Result*)l);return 0;
     case WM_PROGRESS:{ProgressUpdate* p=(ProgressUpdate*)l;if(p){int v=p->total? (int)(((double)p->sent*1000.0)/(double)p->total):1000;SendMessageW(g_progress,PBM_SETPOS,v,0);delete p;}return 0;}
     case WM_FILE_PENDING:{PendingFile* p=(PendingFile*)l;if(p){std::wstring info=L"فایل: "+p->name+L"\nفرستنده: "+p->sender+L" | حجم: "+std::to_wstring(p->size)+L" بایت";SetWindowTextW(g_pending_info,info.c_str());EnableWindow(g_download,TRUE);EnableWindow(g_reject,TRUE);ShowWindow(g_download,SW_SHOW);ShowWindow(g_reject,SW_SHOW);set_status(L"درخواست دریافت فایل؛ دانلود یا رد درخواست را انتخاب کنید.");MessageBeep(MB_ICONASTERISK);delete p;}return 0;}
-    case WM_FILE_RECEIVED:{std::wstring* p=(std::wstring*)l;if(p){set_status((L"فایل دریافت شد: "+*p).c_str());SetWindowTextW(g_pending_info,L"دریافت کامل شد.");ShowWindow(g_download,SW_HIDE);ShowWindow(g_reject,SW_HIDE);MessageBeep(MB_ICONASTERISK);delete p;}return 0;}
+    case WM_FILE_RECEIVED:{std::wstring* p=(std::wstring*)l;if(p){if(std::find(g_received_paths.begin(),g_received_paths.end(),*p)==g_received_paths.end())g_received_paths.push_back(*p);refresh_received_list();set_status((L"فایل دریافت شد: "+*p).c_str());SetWindowTextW(g_pending_info,L"دریافت کامل شد.");ShowWindow(g_download,SW_HIDE);ShowWindow(g_reject,SW_HIDE);MessageBeep(MB_ICONASTERISK);delete p;}return 0;}
     case WM_DESTROY:
         if(g_bg)DeleteObject(g_bg);if(g_card)DeleteObject(g_card);if(g_white)DeleteObject(g_white);if(g_teal)DeleteObject(g_teal);if(g_blue)DeleteObject(g_blue);if(g_ui_font)DeleteObject(g_ui_font);
         if(g_approval_event){CloseHandle(g_approval_event);g_approval_event=nullptr;}

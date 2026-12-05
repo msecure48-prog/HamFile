@@ -85,7 +85,7 @@ namespace HamFilePrototype
         private volatile bool stopping;
 
         internal event EventHandler<IncomingRequestEventArgs> IncomingRequest;
-        internal event EventHandler<string> Status;
+        internal event Action<string> Status;
 
         internal ReceiverServer(string directory, int listenPort = DefaultPort, string sharedSecret = SharedSecret)
         {
@@ -285,8 +285,8 @@ namespace HamFilePrototype
 
         private void RaiseStatus(string message)
         {
-            EventHandler<string> handler = Status;
-            if (handler != null) handler(this, message);
+            Action<string> handler = Status;
+            if (handler != null) handler(message);
         }
 
         public void Dispose() { Stop(); }

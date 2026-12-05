@@ -111,7 +111,7 @@ static void copy_files_without_overwrite(const std::wstring& source,const std::w
     if(find==INVALID_HANDLE_VALUE) return;
     do {
         if(data.cFileName[0]==L'.' && (data.cFileName[1]==L'\0' ||
-        if(data.cFileName[0]==L'.' && (data.cFileName[1]==L'\0' ||
+           (data.cFileName[1]==L'.' && data.cFileName[2]==L'\0'))) continue;
         if(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) continue;
         std::wstring from=source+L"\\"+data.cFileName;
         std::wstring to=target+L"\\"+data.cFileName;

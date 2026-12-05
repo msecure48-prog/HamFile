@@ -425,6 +425,28 @@ static LRESULT CALLBACK SettingsProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         }
         if(LOWORD(w)==IDOK){DestroyWindow(h);g_settings=nullptr;return 0;}
         return 0;
+    case WM_DRAWITEM:{
+        DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;
+        if(d && d->CtlType==ODT_BUTTON){
+            COLORREF color=RGB(56,112,190);
+            if(d->CtlID==ID_SAVE_KEY) color=RGB(0,145,130);
+            else if(d->CtlID==ID_BROWSE_FOLDER) color=RGB(116,92,170);
+            else if(d->CtlID==IDOK) color=RGB(105,125,145);
+            HBRUSH brush=CreateSolidBrush(color);
+            FillRect(d->hDC,&d->rcItem,brush);
+            DeleteObject(brush);
+            SetBkMode(d->hDC,TRANSPARENT);
+            SetTextColor(d->hDC,RGB(255,255,255));
+            HFONT old=(HFONT)SelectObject(d->hDC,g_popup_font);
+            wchar_t caption[128]={};
+            GetWindowTextW(d->hwndItem,caption,128);
+            DrawTextW(d->hDC,caption,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+            SelectObject(d->hDC,old);
+            if(d->itemState&ODS_FOCUS) DrawFocusRect(d->hDC,&d->rcItem);
+            return TRUE;
+        }
+        break;
+    }
     case WM_CTLCOLORSTATIC:case WM_CTLCOLORBTN:{HDC dc=(HDC)w;SetTextColor(dc,RGB(35,55,78));SetBkColor(dc,RGB(242,247,252));return (LRESULT)g_popup_bg;}
     case WM_CTLCOLOREDIT:{HDC dc=(HDC)w;SetTextColor(dc,RGB(30,42,58));SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_popup_white;}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)w,&r,g_popup_bg);return 1;}

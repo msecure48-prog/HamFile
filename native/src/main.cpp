@@ -155,7 +155,7 @@ static HWND label(HWND p,const wchar_t* t,int x,int y,int w,int h) {
 }
 static void finish(HWND h,Result* r) {
     g_busy=false; EnableWindow(GetDlgItem(h,ID_SEND),TRUE);EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);
-    if(!g_receiving){SetWindowTextW(GetDlgItem(h,ID_RECEIVE),L"فعال‌کردن دریافت");if(g_download)ShowWindow(g_download,SW_HIDE);if(g_pending_info)SetWindowTextW(g_pending_info,L"در انتظار فایل...");}
+    if(!g_receiving){SetWindowTextW(GetDlgItem(h,ID_RECEIVE),L"فعال‌کردن دریافت");if(g_download)ShowWindow(g_download,SW_HIDE);if(g_reject)ShowWindow(g_reject,SW_HIDE);if(g_pending_info)SetWindowTextW(g_pending_info,L"در انتظار فایل...");}
     set_status(r->message.c_str());
     MessageBoxW(h,r->message.c_str(),L"هم‌فایل",r->ok?MB_OK|MB_ICONINFORMATION:MB_OK|MB_ICONERROR);delete r;
 }

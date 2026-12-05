@@ -466,11 +466,12 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         HWND title=label(h,L"هم‌فایل | انتقال فایل در شبکه داخلی",590,18,285,35);SendMessageW(title,WM_SETFONT,(WPARAM)big,TRUE);
         CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,25,65,870,82,h,(HMENU)500,nullptr,nullptr);
         label(h,L"IP مقصد",790,77,80,22);
-        const int x[4]={680,600,520,440};
+        // IP octets must read left-to-right, independent of the Persian RTL layout.
+        const int x[4]={440,520,600,680};
         for(int i=0;i<4;++i){
             g_octet[i]=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_CENTER|ES_NUMBER|ES_AUTOHSCROLL,x[i],104,58,30,h,(HMENU)(INT_PTR)(210+i),nullptr,nullptr);
             SendMessageW(g_octet[i],EM_SETLIMITTEXT,3,0);
-            if(i<3){HWND dot=CreateWindowExW(0,L"STATIC",L".",WS_CHILD|WS_VISIBLE|SS_CENTER,x[i]-20,104,16,30,h,nullptr,nullptr,nullptr);SendMessageW(dot,WM_SETFONT,(WPARAM)big,TRUE);}
+            if(i<3){HWND dot=CreateWindowExW(0,L"STATIC",L".",WS_CHILD|WS_VISIBLE|SS_CENTER,x[i]+58,104,22,30,h,nullptr,nullptr,nullptr);SendMessageW(dot,WM_SETFONT,(WPARAM)big,TRUE);}
         }
         HWND book=CreateWindowExW(0,L"BUTTON",L"دفترچه مخاطبان",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,245,102,165,34,h,(HMENU)ID_BOOK,nullptr,nullptr);
         g_targets_info=CreateWindowExW(0,L"STATIC",L"مقصدهای انتخاب‌شده: هنوز مخاطبی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,155,820,25,h,nullptr,nullptr,nullptr);

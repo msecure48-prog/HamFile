@@ -353,8 +353,19 @@ class HamFileApp:
         self._setting_entry(self.settings_tab, "محدوده IPهای مجاز فرستنده", self.allowed_var)
         tk.Button(self.settings_tab, text="انتخاب پوشه دریافت", command=self.choose_folder,
                   bg="#0d9488", fg="white", relief="flat").pack(anchor="e", padx=22, pady=8)
-        tk.Button(self.settings_tab, text="ذخیره تنظیمات", command=self.save_settings,
-                  bg="#2563eb", fg="white", relief="flat", font=("Tahoma", 10, "bold")).pack(anchor="e", padx=22, pady=8)
+        save_bar = tk.Frame(self.settings_tab, bg="#dbeafe", padx=12, pady=10,
+                             highlightthickness=1, highlightbackground="#93c5fd")
+        save_bar.pack(fill="x", padx=22, pady=(14, 10))
+        tk.Button(save_bar, text="✓  ذخیره تنظیمات", command=self.save_settings,
+                  bg="#15803d", fg="#ffffff", activebackground="#166534",
+                  activeforeground="#ffffff", disabledforeground="#ffffff",
+                  relief="raised", bd=2, highlightthickness=1,
+                  highlightbackground="#14532d", font=("Tahoma", 11, "bold"),
+                  padx=24, pady=9, cursor="hand2",
+                  takefocus=True).pack(side="right")
+        tk.Label(save_bar, text="برای ثبت تغییرات، این دکمه را انتخاب کن.",
+                 bg="#dbeafe", fg="#1e3a8a",
+                 font=("Tahoma", 9, "bold")).pack(side="right", padx=14)
         tk.Label(self.settings_tab, text="هشدار: نسخه فعلی هنوز TLS ندارد؛ برای شبکه داخلی مورد اعتماد استفاده شود.",
                  bg="#f8fafc", fg="#b91c1c", font=("Tahoma", 9, "bold")).pack(anchor="e", padx=22, pady=4)
 

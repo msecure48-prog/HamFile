@@ -1,0 +1,35 @@
+name: .NET Framework 4.8 size prototype
+
+on:
+  push:
+    branches: [ csharp-net48-prototype ]
+    paths:
+      - "prototype-net48/**"
+      - ".github/workflows/net48-prototype.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build .NET Framework 4.8 prototype
+        shell: pwsh
+        run: |
+          $msbuild = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Current\Bin\MSBuild.exe"
+          if (!(Test-Path $msbuild)) {
+            $msbuild = (Get-Command msbuild.exe).Source
+          }
+          & $msbuild prototype-net48\HamFilePrototype.csproj /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Report executable size
+        shell: pwsh
+        run: |
+          $file = Get-Item "prototype-net48\bin\Release\HamFile.exe"
+          Write-Host ("EXE_SIZE_BYTES=" + $file.Length)
+          Write-Host ("EXE_SIZE_MIB=" + [math]::Round($file.Length / 1MB, 3))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HamFile-Net48-Size-Prototype
+          path: prototype-net48/bin/Release/HamFile.exe
+          if-no-files-found: error

@@ -498,6 +498,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         HFONT f=CreateFontW(15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         HFONT big=CreateFontW(23,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         HWND title=label(h,L"هم‌فایل",700,18,175,35);SendMessageW(title,WM_SETFONT,(WPARAM)big,TRUE);
+        HWND creator=label(h,L"سازنده: M.P",570,25,115,25);SendMessageW(creator,WM_SETFONT,(WPARAM)f,TRUE);
         g_clock_label=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_LEFT,25,22,540,28,h,nullptr,nullptr,nullptr);
         SendMessageW(g_clock_label,WM_SETFONT,(WPARAM)f,TRUE);
         update_jalali_clock();SetTimer(h,1,1000,nullptr);

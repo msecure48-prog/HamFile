@@ -356,7 +356,7 @@ static LRESULT CALLBACK LoginProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     case WM_COMMAND:
         if(LOWORD(w)==ID_LOGIN_ENTER) {
             if(get_text(GetDlgItem(h,ID_LOGIN_EDIT))==L"12345678") {
-                g_unlocked=true;ShowWindow(g_main_window,SW_SHOW);UpdateWindow(g_main_window);DestroyWindow(h);
+                g_unlocked=true;ShowWindow(g_main_window,SW_SHOW);UpdateWindow(g_main_window);DestroyWindow(h);start_receive(g_main_window);
             } else {
                 SetWindowTextW(GetDlgItem(h,ID_LOGIN_EDIT),L"");
                 MessageBoxW(h,L"رمز ورود صحیح نیست.",L"هم‌فایل",MB_OK|MB_ICONERROR);
@@ -462,16 +462,19 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     INITCOMMONCONTROLSEX ic={sizeof(ic),ICC_PROGRESS_CLASS};InitCommonControlsEx(&ic);
     WNDCLASSW c={};c.hInstance=inst;c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
     c.lpfnWndProc=MainProc;c.lpszClassName=MAIN_CLASS;if(!RegisterClassW(&c))return 2;
-    c.lpfnWndProc=BookProc;c.lpszClassName=BOOK_CLASS;if(!RegisterClassW(&c))return 3;
-    c.lpfnWndProc=SettingsProc;c.lpszClassName=SETTINGS_CLASS;if(!RegisterClassW(&c))return 4;
+    c.lpfnWndProc=LoginProc;c.lpszClassName=LOGIN_CLASS;if(!RegisterClassW(&c))return 3;
+    c.lpfnWndProc=BookProc;c.lpszClassName=BOOK_CLASS;if(!RegisterClassW(&c))return 4;
+    c.lpfnWndProc=SettingsProc;c.lpszClassName=SETTINGS_CLASS;if(!RegisterClassW(&c))return 5;
     load_contacts();load_settings();
     g_approval_event=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     if(!g_approval_event)return 7;
     g_main_window=CreateWindowExW(0,MAIN_CLASS,L"HamFile | هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
         CW_USEDEFAULT,CW_USEDEFAULT,710,550,nullptr,nullptr,inst,nullptr);
-    if(!g_main_window)return 5;
-    ShowWindow(g_main_window,show);UpdateWindow(g_main_window);
-    // Receiving starts automatically when the application opens.
-    start_receive(g_main_window);
-    MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){if((g_settings&&IsDialogMessageW(g_settings,&msg))||(g_book&&IsDialogMessageW(g_book,&msg))||IsDialogMessageW(g_main_window,&msg))continue;TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
+    if(!g_main_window)return 6;
+    HWND login=CreateWindowExW(WS_EX_DLGMODALFRAME,LOGIN_CLASS,L"ورود به هم‌فایل",
+        WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,365,205,
+        nullptr,nullptr,inst,nullptr);
+    if(!login)return 8;
+    ShowWindow(login,show);UpdateWindow(login);
+    MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){if((g_settings&&IsDialogMessageW(g_settings,&msg))||(g_book&&IsDialogMessageW(g_book,&msg))||(login&&IsDialogMessageW(login,&msg))||IsDialogMessageW(g_main_window,&msg))continue;TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }

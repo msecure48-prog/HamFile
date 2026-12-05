@@ -50,7 +50,7 @@ static bool g_receiving=false;
 static volatile LONG g_stop_receive=0;
 static volatile LONG g_approval_decision=0;
 static HANDLE g_approval_event=nullptr;
-static HBRUSH g_bg=nullptr,g_card=nullptr,g_white=nullptr,g_teal=nullptr,g_blue=nullptr;
+static HBRUSH g_bg=nullptr,g_card=nullptr,g_white=nullptr,g_teal=nullptr,g_blue=nullptr,g_clock_brush=nullptr;
 static HBRUSH g_popup_bg=nullptr,g_popup_white=nullptr;
 static HFONT g_popup_font=nullptr;
 static HFONT g_ui_font=nullptr;
@@ -557,14 +557,14 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     switch(m) {
     case WM_CREATE: {
         g_bg=CreateSolidBrush(RGB(242,247,252));g_card=CreateSolidBrush(RGB(255,255,255));
-        g_white=CreateSolidBrush(RGB(255,255,255));g_teal=CreateSolidBrush(RGB(0,145,130));g_blue=CreateSolidBrush(RGB(56,112,190));
+        g_white=CreateSolidBrush(RGB(255,255,255));g_teal=CreateSolidBrush(RGB(0,145,130));g_blue=CreateSolidBrush(RGB(56,112,190));g_clock_brush=CreateSolidBrush(RGB(255,225,92));
         g_ui_font=CreateFontW(17,0,0,0,FW_MEDIUM,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         HFONT f=CreateFontW(15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         HFONT big=CreateFontW(23,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         HWND title=label(h,L"هم‌فایل",700,18,175,35);SendMessageW(title,WM_SETFONT,(WPARAM)big,TRUE);
-        HWND creator=label(h,L"سازنده: M.P",570,25,115,25);SendMessageW(creator,WM_SETFONT,(WPARAM)f,TRUE);
-        g_clock_label=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_LEFT,25,22,540,28,h,nullptr,nullptr,nullptr);
-        SendMessageW(g_clock_label,WM_SETFONT,(WPARAM)f,TRUE);
+        g_clock_label=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE|SS_CENTER|SS_CENTERIMAGE,25,22,540,32,h,(HMENU)504,nullptr,nullptr);
+        HFONT clock_font=CreateFontW(16,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        SendMessageW(g_clock_label,WM_SETFONT,(WPARAM)clock_font,TRUE);
         update_jalali_clock();SetTimer(h,1,1000,nullptr);
         CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,25,65,870,82,h,(HMENU)500,nullptr,nullptr);
         label(h,L"IP مقصد",790,77,80,22);
@@ -580,9 +580,9 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,25,185,420,405,h,(HMENU)501,nullptr,nullptr);
         CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,465,185,430,405,h,(HMENU)502,nullptr,nullptr);
         HWND sendTitle=label(h,L"فهرست فایل‌های ارسالی",255,195,175,25);
-        HWND add=CreateWindowExW(0,L"BUTTON",L"افزودن فایل",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,45,222,115,34,h,(HMENU)ID_ADD_FILES,nullptr,nullptr);
-        HWND send=CreateWindowExW(0,L"BUTTON",L"ارسال انتخابی",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,170,222,120,34,h,(HMENU)ID_SEND,nullptr,nullptr);
-        HWND sendAll=CreateWindowExW(0,L"BUTTON",L"ارسال همه",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,300,222,125,34,h,(HMENU)ID_SEND_ALL,nullptr,nullptr);
+        HWND add=CreateWindowExW(0,L"BUTTON",L"افزودن فایل",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,310,222,115,34,h,(HMENU)ID_ADD_FILES,nullptr,nullptr);
+        HWND send=CreateWindowExW(0,L"BUTTON",L"ارسال تکی",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,180,222,120,34,h,(HMENU)ID_SEND,nullptr,nullptr);
+        HWND sendAll=CreateWindowExW(0,L"BUTTON",L"ارسال همه",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,45,222,125,34,h,(HMENU)ID_SEND_ALL,nullptr,nullptr);
         g_send_list=CreateWindowExW(WS_EX_CLIENTEDGE,WC_LISTVIEWW,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|LVS_REPORT|LVS_SHOWSELALWAYS,45,265,380,270,h,(HMENU)ID_CONTACTS,nullptr,nullptr);
         ListView_SetExtendedListViewStyle(g_send_list,LVS_EX_CHECKBOXES|LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
         LVCOLUMNW col={};col.mask=LVCF_TEXT|LVCF_WIDTH;col.pszText=(LPWSTR)L"نام فایل";col.cx=250;ListView_InsertColumn(g_send_list,0,&col);
@@ -594,14 +594,15 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         ListView_SetExtendedListViewStyle(g_received_list,LVS_EX_CHECKBOXES|LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
         col.pszText=(LPWSTR)L"نام فایل";col.cx=210;ListView_InsertColumn(g_received_list,0,&col);
         col.pszText=(LPWSTR)L"وضعیت";col.cx=170;ListView_InsertColumn(g_received_list,1,&col);
-        g_download=CreateWindowExW(0,L"BUTTON",L"دانلود تکی",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,485,545,115,34,h,(HMENU)ID_DOWNLOAD,nullptr,nullptr);
+        g_download=CreateWindowExW(0,L"BUTTON",L"دانلود تکی",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,750,545,125,34,h,(HMENU)ID_DOWNLOAD,nullptr,nullptr);
         g_download_group=CreateWindowExW(0,L"BUTTON",L"دانلود گروهی",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,610,545,130,34,h,(HMENU)ID_DOWNLOAD_GROUP,nullptr,nullptr);
-        HWND openFolder=CreateWindowExW(0,L"BUTTON",L"پوشه دریافتی‌ها",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,750,545,125,34,h,(HMENU)ID_OPEN_RECEIVED_FOLDER,nullptr,nullptr);
+        HWND openFolder=CreateWindowExW(0,L"BUTTON",L"پوشه دریافتی",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,485,545,115,34,h,(HMENU)ID_OPEN_RECEIVED_FOLDER,nullptr,nullptr);
         g_progress=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,45,615,830,18,h,nullptr,nullptr,nullptr);
         SendMessageW(g_progress,PBM_SETRANGE32,0,1000);
         g_status=CreateWindowExW(WS_EX_CLIENTEDGE,L"STATIC",L"دریافت خودکار فعال خواهد شد.",WS_CHILD|WS_VISIBLE|SS_LEFT|SS_CENTERIMAGE,45,642,830,34,h,(HMENU)503,nullptr,nullptr);
         HWND history=CreateWindowExW(0,L"BUTTON",L"تاریخچه انتقال‌ها",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,45,690,170,34,h,(HMENU)ID_HISTORY,nullptr,nullptr);
         HWND gear=CreateWindowExW(0,L"BUTTON",L"تنظیمات",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,735,690,140,34,h,(HMENU)ID_SETTINGS,nullptr,nullptr);
+        HWND creator=label(h,L"سازنده: مسلم پارسه",45,738,220,24);SendMessageW(creator,WM_SETFONT,(WPARAM)f,TRUE);
         HWND controls[]={book,add,send,sendAll,sendTitle,receiveTitle,g_targets_info,g_file_info,g_pending_info,openFolder,history,gear,g_send_list,g_received_list,g_download,g_download_group};
         for(HWND child:controls)if(child)SendMessageW(child,WM_SETFONT,(WPARAM)f,TRUE);
         SendMessageW(title,WM_SETFONT,(WPARAM)big,TRUE);
@@ -637,7 +638,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     case WM_DRAWITEM:{DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;if(d && d->CtlType==ODT_BUTTON){COLORREF fill=RGB(56,112,190);if(d->CtlID==ID_SEND||d->CtlID==ID_SEND_ALL)fill=RGB(0,145,130);else if(d->CtlID==ID_BOOK)fill=RGB(235,243,250);else if(d->CtlID==ID_SETTINGS)fill=RGB(242,166,54);else if(d->CtlID==ID_OPEN_FOLDER||d->CtlID==ID_OPEN_RECEIVED_FOLDER)fill=RGB(116,92,170);else if(d->CtlID==ID_HISTORY)fill=RGB(85,125,155);else if(d->CtlID==ID_DOWNLOAD||d->CtlID==ID_DOWNLOAD_GROUP)fill=RGB(0,145,100);else if(d->CtlID==ID_ADD_FILES)fill=RGB(56,112,190);HBRUSH b=CreateSolidBrush(fill);FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,d->CtlID==ID_BOOK?RGB(35,75,110):RGB(255,255,255));HFONT old=(HFONT)SelectObject(d->hDC,g_ui_font);wchar_t caption[128]={};GetWindowTextW(d->hwndItem,caption,128);DrawTextW(d->hDC,caption,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);SelectObject(d->hDC,old);if(d->itemState&ODS_FOCUS)DrawFocusRect(d->hDC,&d->rcItem);return TRUE;}break;}
     case WM_CTLCOLORSTATIC:{
         HDC dc=(HDC)w;HWND c=(HWND)l;SetTextColor(dc,RGB(35,48,65));
-        if(GetDlgCtrlID(c)==500||GetDlgCtrlID(c)==501||GetDlgCtrlID(c)==502){SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_card;}if(GetDlgCtrlID(c)==503){SetTextColor(dc,RGB(35,75,110));SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_white;}
+         if(GetDlgCtrlID(c)==504){SetTextColor(dc,RGB(0,0,0));SetBkColor(dc,RGB(255,225,92));return (LRESULT)g_clock_brush;}if(GetDlgCtrlID(c)==500||GetDlgCtrlID(c)==501||GetDlgCtrlID(c)==502){SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_card;}if(GetDlgCtrlID(c)==503){SetTextColor(dc,RGB(35,75,110));SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_white;}
         SetBkColor(dc,RGB(246,248,251));return (LRESULT)g_bg;
     }
     case WM_CTLCOLOREDIT:{HDC dc=(HDC)w;SetTextColor(dc,RGB(30,42,58));SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_white;}
@@ -654,7 +655,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     case WM_FILE_RECEIVED:{std::wstring* p=(std::wstring*)l;if(p){if(std::find(g_received_paths.begin(),g_received_paths.end(),*p)==g_received_paths.end())g_received_paths.push_back(*p);refresh_received_list();set_status((L"فایل آماده دانلود است: "+leaf_name(*p)).c_str());SetWindowTextW(g_pending_info,L"فایل جدید دریافت شد؛ برای ذخیره در پوشه اصلی، آن را تیک بزنید و دانلود کنید.");MessageBeep(MB_ICONASTERISK);delete p;}return 0;}
     case WM_DESTROY:
         KillTimer(h,1);
-        if(g_bg)DeleteObject(g_bg);if(g_card)DeleteObject(g_card);if(g_white)DeleteObject(g_white);if(g_teal)DeleteObject(g_teal);if(g_blue)DeleteObject(g_blue);if(g_ui_font)DeleteObject(g_ui_font);
+        if(g_bg)DeleteObject(g_bg);if(g_card)DeleteObject(g_card);if(g_white)DeleteObject(g_white);if(g_teal)DeleteObject(g_teal);if(g_blue)DeleteObject(g_blue);if(g_clock_brush)DeleteObject(g_clock_brush);if(g_ui_font)DeleteObject(g_ui_font);
         if(g_approval_event){CloseHandle(g_approval_event);g_approval_event=nullptr;}
         PostQuitMessage(0);return 0;
     }

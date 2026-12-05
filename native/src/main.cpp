@@ -301,10 +301,10 @@ static void load_received_files() {
 }
 static std::wstring available_download_path(const std::wstring& name) {
     std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;
-    std::wstring path=folder+L"\\\\"+name;
+    std::wstring path=folder+L"\\"+name;
     if(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES)return path;
     for(unsigned i=1;i<10000;++i) {
-        std::wstring candidate=folder+L"\\\\"+std::to_wstring(i)+L"_"+name;
+        std::wstring candidate=folder+L"\\"+std::to_wstring(i)+L"_"+name;
         if(GetFileAttributesW(candidate.c_str())==INVALID_FILE_ATTRIBUTES)return candidate;
     }
     return L"";

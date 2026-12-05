@@ -539,7 +539,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     g_approval_event=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     if(!g_approval_event)return 7;
     g_main_window=CreateWindowExW(0,MAIN_CLASS,L"HamFile | هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
-        CW_USEDEFAULT,CW_USEDEFAULT,710,550,nullptr,nullptr,inst,nullptr);
+        CW_USEDEFAULT,CW_USEDEFAULT,940,790,nullptr,nullptr,inst,nullptr);
     if(!g_main_window)return 6;
     ShowWindow(g_main_window,show);UpdateWindow(g_main_window);
     start_receive(g_main_window);

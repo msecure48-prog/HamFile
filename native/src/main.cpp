@@ -603,14 +603,22 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         g_status=CreateWindowExW(WS_EX_CLIENTEDGE,L"STATIC",L"دریافت خودکار فعال خواهد شد.",WS_CHILD|WS_VISIBLE|SS_LEFT|SS_CENTERIMAGE,45,642,830,34,h,(HMENU)503,nullptr,nullptr);
         HWND history=CreateWindowExW(0,L"BUTTON",L"تاریخچه انتقال‌ها",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,45,690,170,34,h,(HMENU)ID_HISTORY,nullptr,nullptr);
         HWND gear=CreateWindowExW(0,L"BUTTON",L"تنظیمات",WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,735,690,140,34,h,(HMENU)ID_SETTINGS,nullptr,nullptr);
-        HWND creator=label(h,L"سازنده: (M.P)",8,730,220,20);SendMessageW(creator,WM_SETFONT,(WPARAM)f,TRUE);
+        HWND creator=label(h,L"سازنده: (M.P)",650,700,190,20);SendMessageW(creator,WM_SETFONT,(WPARAM)f,TRUE);
         HWND controls[]={book,add,send,sendAll,sendTitle,receiveTitle,g_targets_info,g_file_info,g_pending_info,openFolder,history,gear,g_send_list,g_received_list,g_download,g_download_group};
         for(HWND child:controls)if(child)SendMessageW(child,WM_SETFONT,(WPARAM)f,TRUE);
         SendMessageW(title,WM_SETFONT,(WPARAM)big,TRUE);
         for(HWND child=GetWindow(h,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
             wchar_t cls[64]={};GetClassNameW(child,cls,64);
             if(wcscmp(cls,L"Edit")==0)SendMessageW(child,WM_SETFONT,(WPARAM)f,TRUE);
+            RECT rc{};GetWindowRect(child,&rc);
+            MapWindowPoints(HWND_DESKTOP,h,reinterpret_cast<POINT*>(&rc),2);
+            int x=MulDiv(rc.left,93,100), y=MulDiv(rc.top,96,100);
+            int w=MulDiv(rc.right-rc.left,93,100), ht=MulDiv(rc.bottom-rc.top,96,100);
+            MoveWindow(child,x,y,w,ht,FALSE);
         }
+        // Keep the application title above the yellow clock strip and the creator at the lower-right.
+        SetWindowPos(title,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+        MoveWindow(creator,650,700,190,20,FALSE);
         load_received_files();refresh_received_list();
         return 0;
     }
@@ -676,7 +684,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     g_approval_event=CreateEventW(nullptr,TRUE,FALSE,nullptr);
     if(!g_approval_event)return 7;
     g_main_window=CreateWindowExW(0,MAIN_CLASS,L"HamFile | هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
-        CW_USEDEFAULT,CW_USEDEFAULT,940,790,nullptr,nullptr,inst,nullptr);
+        CW_USEDEFAULT,CW_USEDEFAULT,880,760,nullptr,nullptr,inst,nullptr);
     if(!g_main_window)return 6;
     ShowWindow(g_main_window,show);UpdateWindow(g_main_window);
     start_receive(g_main_window);

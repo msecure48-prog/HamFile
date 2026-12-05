@@ -2,7 +2,7 @@ name: Native C++ prototype
 
 on:
   push:
-    branches: [ native-cpp-prototype ]
+    branches: [ native-cpp-prototype, native-full-hamfile ]
   workflow_dispatch:
 
 jobs:
@@ -21,7 +21,7 @@ jobs:
         shell: cmd
         run: |
           if not exist dist mkdir dist
-          cl /nologo /std:c++14 /utf-8 /O1 /Os /MT /W4 /EHsc native\\src\\main.cpp native\\src\\transfer.cpp /link /SUBSYSTEM:WINDOWS /MACHINE:X86 /OPT:REF /OPT:ICF /OUT:dist\\HamFile-Native.exe user32.lib gdi32.lib comctl32.lib comdlg32.lib ws2_32.lib bcrypt.lib shell32.lib ole32.lib
+          cl /nologo /std:c++14 /utf-8 /O1 /Os /MT /W4 /EHsc /D_WIN32_WINNT=0x0601 /DWINVER=0x0601 native\\src\\main.cpp native\\src\\transfer.cpp /link /SUBSYSTEM:WINDOWS /MACHINE:X86 /OPT:REF /OPT:ICF /OUT:dist\\HamFile-Native.exe user32.lib gdi32.lib comctl32.lib comdlg32.lib ws2_32.lib bcrypt.lib shell32.lib ole32.lib
 
       - name: Report executable size
         shell: pwsh
@@ -30,7 +30,8 @@ jobs:
           Write-Host ("EXE_SIZE_BYTES=" + $file.Length)
           Write-Host ("EXE_SIZE_MIB=" + [math]::Round($file.Length / 1MB, 3))
           if ($file.Length -gt 2MB) {
-            Write-Host "Prototype exceeds the 2 MiB target; further optimization is required."
+            Write-Host "ERROR: EXE exceeds the 2 MiB target."
+            exit 1
           }
 
       - name: Upload native prototype

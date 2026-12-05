@@ -427,10 +427,14 @@ class HamFileApp:
             port = int(self.port_var.get())
             if not 1024 <= port <= 65535:
                 raise ValueError("پورت باید بین 1024 تا 65535 باشد.")
+            old_port = int(self.config["port"])
             self.config.update({"port": port, "receive_dir": self.folder_var.get(),
                                 "allowed_senders": self.allowed_var.get()})
             save_config(self.config)
-            messagebox.showinfo("تنظیمات", "تنظیمات ذخیره شد. اگر دریافت فعال است، آن را متوقف و دوباره فعال کن.")
+            if port != old_port:
+                self.stop_receiver()
+                self.start_receiver()
+            messagebox.showinfo("تنظیمات", "تنظیمات ذخیره شد؛ دریافت فایل به‌صورت خودکار فعال است.")
         except ValueError as exc:
             messagebox.showerror("تنظیمات نامعتبر", str(exc))
 

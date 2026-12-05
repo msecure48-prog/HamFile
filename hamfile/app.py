@@ -137,6 +137,57 @@ class HamFileApp:
         if chosen:
             self.files = list(chosen)
             self.file_label.config(text="{} فایل انتخاب شد".format(len(self.files)))
+            self.show_selected_files()
+
+    def show_selected_files(self):
+        window = tk.Toplevel(self.root)
+        window.title("فهرست فایل‌های انتخاب‌شده")
+        window.geometry("720x470")
+        window.minsize(580, 350)
+        window.transient(self.root)
+        window.configure(bg="#f8fafc")
+        tk.Label(window, text="فایل‌های آماده ارسال", bg="#f8fafc", fg="#0f172a",
+                 font=("Tahoma", 15, "bold")).pack(anchor="e", padx=20, pady=(18, 5))
+        tk.Label(window, text="یک فایل یا چند فایل را انتخاب کن؛ یا همه فایل‌ها را یکجا بفرست.",
+                 bg="#f8fafc", fg="#64748b", font=("Tahoma", 9)).pack(anchor="e", padx=21, pady=(0, 12))
+        listing = ttk.Treeview(window, columns=("name", "size"), show="headings", selectmode="extended")
+        listing.heading("name", text="نام فایل")
+        listing.heading("size", text="حجم")
+        listing.column("name", width=470, anchor="e")
+        listing.column("size", width=130, anchor="center")
+        listing.pack(fill="both", expand=True, padx=20, pady=5)
+        for index, path in enumerate(self.files):
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                size = 0
+            listing.insert("", "end", iid=str(index), values=(os.path.basename(path), self._format_size(size)))
+        total_size = sum(os.path.getsize(p) for p in self.files)
+        tk.Label(window, text="تعداد فایل‌ها: {}   |   حجم کل: {}".format(
+            len(self.files), self._format_size(total_size)),
+            bg="#f8fafc", fg="#334155", font=("Tahoma", 9, "bold")).pack(anchor="e", padx=22, pady=8)
+        buttons = tk.Frame(window, bg="#f8fafc")
+        buttons.pack(fill="x", padx=20, pady=(5, 18))
+        def send_selected():
+            indexes = listing.selection()
+            if not indexes:
+                messagebox.showwarning("انتخاب فایل", "حداقل یک فایل را از فهرست انتخاب کن.", parent=window)
+                return
+            paths = [self.files[int(index)] for index in indexes]
+            window.destroy()
+            self.start_send(paths)
+        def send_all():
+            paths = list(self.files)
+            window.destroy()
+            self.start_send(paths)
+        tk.Button(buttons, text="ارسال فایل/فایل‌های انتخاب‌شده", command=send_selected,
+                  bg="#0284c7", fg="white", activebackground="#0369a1", relief="flat",
+                  font=("Tahoma", 10, "bold"), cursor="hand2").pack(side="right", padx=5, ipadx=12, ipady=8)
+        tk.Button(buttons, text="ارسال همه فایل‌ها", command=send_all,
+                  bg="#16a34a", fg="white", activebackground="#15803d", relief="flat",
+                  font=("Tahoma", 10, "bold"), cursor="hand2").pack(side="right", padx=5, ipadx=12, ipady=8)
+        tk.Button(buttons, text="بستن", command=window.destroy, bg="#64748b", fg="white",
+                  relief="flat", font=("Tahoma", 9, "bold"), cursor="hand2").pack(side="left", padx=5, ipadx=15, ipady=8)
 
     def log_send(self, line):
         self.send_log.configure(state="normal")
@@ -164,18 +215,19 @@ class HamFileApp:
             self.events.put(("connect_done", results))
         threading.Thread(target=worker, daemon=True).start()
 
-    def start_send(self):
+    def start_send(self, selected_paths=None):
+        paths = list(selected_paths if selected_paths is not None else self.files)
         hosts = [x.strip() for x in self.hosts.get("1.0", "end").replace("\n", ",").split(",") if x.strip()]
         hosts = list(dict.fromkeys(hosts))
         invalid = [host for host in hosts if not allowed_target(host)]
         if invalid:
             messagebox.showwarning("IP نامعتبر", "این IP خارج از محدوده‌های تعریف‌شده است:\n" + ", ".join(invalid))
             return
-        if not hosts or not self.files:
+        if not hosts or not paths:
             messagebox.showwarning("اطلاعات ناقص", "فایل و حداقل یک IP مقصد انتخاب کن.")
             return
         self.progress_by_host = {host: 0 for host in hosts}
-        total = sum(os.path.getsize(path) for path in self.files) * len(hosts)
+        total = sum(os.path.getsize(path) for path in paths) * len(hosts)
         self.total_work = max(1, total)
         self.progress["value"] = 0
         self.send_button.config(state="disabled")
@@ -183,7 +235,7 @@ class HamFileApp:
         def worker():
             def report(host, done, host_total):
                 self.events.put(("progress", (host, done, host_total)))
-            result = send_many(hosts, self.config["port"], self.files,
+            result = send_many(hosts, self.config["port"], paths,
                                self.config["shared_secret"], report)
             self.events.put(("send_done", result))
         threading.Thread(target=worker, daemon=True).start()
@@ -480,9 +532,18 @@ class HamFileApp:
                 elif kind == "send_done":
                     self.send_button.config(state="normal")
                     for host, ok, result in payload:
-                        self.log_send("{} : {}".format(host, "موفق" if ok else "ناموفق"))
-                        if not ok:
-                            self.log_send("  " + str(result))
+                        if ok:
+                            self.log_send("{} : تأیید شد؛ ارسال کامل".format(host))
+                        else:
+                            detail = str(result)
+                            if "درخواست دریافت را رد کرد" in detail:
+                                status = "گیرنده درخواست را رد کرد"
+                            elif "مهلت تأیید" in detail:
+                                status = "گیرنده در مهلت مقرر پاسخ نداد"
+                            else:
+                                status = "ارسال ناموفق"
+                            self.log_send("{} : {}".format(host, status))
+                            self.log_send("  " + detail)
                     if all(item[1] for item in payload):
                         self.progress["value"] = 100
                         self.progress_text.config(text="ارسال به همه مقصدها کامل شد")

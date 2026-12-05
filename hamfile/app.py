@@ -422,16 +422,81 @@ class HamFileApp:
         except ValueError as exc:
             messagebox.showerror("تنظیمات نامعتبر", str(exc))
 
+    @staticmethod
+    def _format_size(size):
+        value = float(size)
+        for unit in ("بایت", "کیلوبایت", "مگابایت", "گیگابایت"):
+            if value < 1024 or unit == "گیگابایت":
+                return "{:.1f} {}".format(value, unit)
+            value /= 1024
+
+    def show_incoming_request(self, request):
+        approval = request["approval"]
+        window = tk.Toplevel(self.root)
+        window.title("درخواست دریافت فایل")
+        window.geometry("500x390")
+        window.resizable(False, False)
+        window.transient(self.root)
+        window.configure(bg="#f8fafc")
+        window.protocol("WM_DELETE_WINDOW", lambda: reject())
+
+        def finish(accepted):
+            if approval["event"].is_set():
+                return
+            approval["accepted"] = accepted
+            approval["event"].set()
+            try:
+                window.destroy()
+            except tk.TclError:
+                pass
+
+        def reject():
+            finish(False)
+
+        tk.Label(window, text="فایل جدید برای شما ارسال شده است",
+                 bg="#f8fafc", fg="#0f172a",
+                 font=("Tahoma", 15, "bold")).pack(pady=(22, 8))
+        tk.Label(window, text="فرستنده: {}".format(request["peer"]),
+                 bg="#f8fafc", fg="#334155",
+                 font=("Tahoma", 10)).pack(anchor="e", padx=25, pady=4)
+
+        listing = tk.Frame(window, bg="white", bd=1, relief="solid")
+        listing.pack(fill="both", expand=True, padx=22, pady=12)
+        for item in request["files"]:
+            line = "{}  |  {}".format(item["name"], self._format_size(item["size"]))
+            tk.Label(listing, text=line, bg="white", fg="#1e293b",
+                     font=("Tahoma", 9), anchor="e", justify="right",
+                     wraplength=430).pack(fill="x", padx=12, pady=7)
+        tk.Label(window, text="حجم کل: {}".format(self._format_size(request["total_size"])),
+                 bg="#f8fafc", fg="#475569",
+                 font=("Tahoma", 10, "bold")).pack(anchor="e", padx=25, pady=3)
+
+        actions = tk.Frame(window, bg="#f8fafc")
+        actions.pack(fill="x", padx=22, pady=(8, 20))
+        tk.Button(actions, text="دانلود فایل", command=lambda: finish(True),
+                  bg="#16a34a", fg="white", activebackground="#15803d",
+                  relief="flat", font=("Tahoma", 11, "bold"),
+                  cursor="hand2").pack(side="right", ipadx=20, ipady=9)
+        tk.Button(actions, text="رد درخواست", command=reject,
+                  bg="#dc2626", fg="white", activebackground="#b91c1c",
+                  relief="flat", font=("Tahoma", 10, "bold"),
+                  cursor="hand2").pack(side="right", padx=10, ipadx=14, ipady=9)
+        window.grab_set()
+        window.focus_force()
+
     def _poll(self):
         try:
             while True:
                 kind, payload = self.events.get_nowait()
                 if kind == "event":
-                    self.receive_status.config(text="● " + payload, fg="#15803d")
-                    if payload.startswith("فایل دریافت شد"):
-                        self.root.bell()
-                        messagebox.showinfo("دریافت فایل جدید", payload)
-                        self.refresh_history()
+                    if isinstance(payload, dict) and payload.get("type") == "incoming_request":
+                        self.show_incoming_request(payload)
+                    else:
+                        self.receive_status.config(text="● " + payload, fg="#15803d")
+                        if isinstance(payload, str) and payload.startswith("فایل دریافت شد"):
+                            self.root.bell()
+                            messagebox.showinfo("دریافت فایل", payload)
+                            self.refresh_history()
                 elif kind == "progress":
                     host, done, host_total = payload
                     self.progress_by_host[host] = done

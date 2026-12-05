@@ -11,7 +11,7 @@ def send_to_host(host, port, paths, secret, progress=None):
     total_bytes = sum(os.path.getsize(p) for p in paths)
     completed_before = 0
     with socket.create_connection((host, int(port)), timeout=20) as sock:
-        sock.settimeout(120)
+        sock.settimeout(240)
         challenge = recv_exact(sock, 32)
         sock.sendall(proof(secret, challenge).encode("ascii"))
         auth = recv_json(sock)
@@ -19,9 +19,12 @@ def send_to_host(host, port, paths, secret, progress=None):
             raise TransferError(auth.get("error", "احراز هویت ناموفق بود."))
         entries = [{"name": os.path.basename(p), "size": os.path.getsize(p), "sha256": file_hash(p)} for p in paths]
         send_json(sock, {"files": entries})
-        ready = recv_json(sock)
-        if not ready.get("ok"):
-            raise TransferError(ready.get("error", "مقصد آماده نیست."))
+
+        # Wait until the receiver explicitly approves the incoming transfer.
+        approval = recv_json(sock)
+        if not approval.get("ok"):
+            raise TransferError(approval.get("error", "گیرنده درخواست دریافت را نپذیرفت."))
+
         for path, entry in zip(paths, entries):
             def on_file_progress(sent, size):
                 if progress:

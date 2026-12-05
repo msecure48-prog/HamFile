@@ -92,6 +92,11 @@ static bool current_ip(std::wstring& ip) {
     }
     return true;
 }
+static bool allowed_target_ip(const std::wstring& ip) {
+    std::wstring norm;if(!parse_ip(ip,norm))return false;
+    int a=0,b=0,c=0;swscanf_s(norm.c_str(),L"%d.%d.%d",&a,&b,&c);
+    return a==10 && b==102 && (c==62 || c==162);
+}
 static void set_ip(const std::wstring& ip) {
     size_t st=0;
     for(int i=0;i<4;++i) {
@@ -189,7 +194,11 @@ static unsigned __stdcall receive_worker(void* raw) {
 }
 static void start_send(HWND h) {
     if(g_busy)return;std::wstring host;
-    if(!current_ip(host) && g_target_hosts.empty()){MessageBoxW(h,L"IP مقصد را کامل و معتبر وارد کنید یا از دفترچه مخاطبان انتخاب کنید.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
+    if(g_target_hosts.empty()) {
+        if(!current_ip(host) || !allowed_target_ip(host)){MessageBoxW(h,L"IP مقصد را کامل و از یکی از دو محدوده مجاز 10.102.62.x یا 10.102.162.x وارد کنید.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
+    } else {
+        for(const auto& target:g_target_hosts)if(!allowed_target_ip(target)){MessageBoxW(h,L"یکی از مخاطبان خارج از محدوده مجاز شبکه است.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
+    }
     if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید (حداقل ۱۶ نویسه).",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
     std::vector<wchar_t> buffer(32768,L'\0');OPENFILENAMEW ofn={};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=h;
     ofn.lpstrFile=buffer.data();ofn.nMaxFile=(DWORD)buffer.size();ofn.lpstrFilter=L"همه فایل‌ها (*.*)\0*.*\0\0";
@@ -263,9 +272,11 @@ static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
             if(count<=0){MessageBoxW(h,L"یک یا چند مخاطب را انتخاب کنید.",L"دفترچه مخاطبان",MB_OK|MB_ICONINFORMATION);return 0;}
             std::vector<int> selected((size_t)count);
             SendMessageW(list,LB_GETSELITEMS,(WPARAM)count,(LPARAM)selected.data());
-            g_target_hosts.clear();
-            for(int index:selected)if(index>=0&&(size_t)index<g_contacts.size())g_target_hosts.push_back(g_contacts[(size_t)index].ip);
-            if(!g_target_hosts.empty())set_ip(g_target_hosts.front());
+            std::vector<std::wstring> chosen;
+            for(int index:selected)if(index>=0&&(size_t)index<g_contacts.size() && allowed_target_ip(g_contacts[(size_t)index].ip))chosen.push_back(g_contacts[(size_t)index].ip);
+            if(chosen.empty()){MessageBoxW(h,L"مخاطب انتخاب‌شده IP مجاز ندارد.",L"دفترچه مخاطبان",MB_OK|MB_ICONWARNING);return 0;}
+            set_ip(chosen.front());
+            g_target_hosts=chosen;
             DestroyWindow(h);g_book=nullptr;return 0;
         }
         return 0;

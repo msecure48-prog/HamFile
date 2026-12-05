@@ -160,7 +160,7 @@ static HWND label(HWND p,const wchar_t* t,int x,int y,int w,int h) {
 }
 static void finish(HWND h,Result* r) {
     g_busy=false; EnableWindow(GetDlgItem(h,ID_SEND),TRUE);
-    if(!g_receiving){if(g_download)ShowWindow(g_download,SW_HIDE);if(g_reject)ShowWindow(g_reject,SW_HIDE);if(g_pending_info)SetWindowTextW(g_pending_info,L"در انتظار فایل...");}
+    if(!g_receiving){if(g_download)ShowWindow(g_download,SW_HIDE);if(g_reject)ShowWindow(g_reject,SW_HIDE);if(g_accept_group)ShowWindow(g_accept_group,SW_HIDE);if(g_pending_info)SetWindowTextW(g_pending_info,L"دریافت خودکار متوقف شده است؛ برنامه را دوباره اجرا کنید.");}
     EnableWindow(GetDlgItem(h,ID_SEND_ALL),TRUE);
     set_status(r->message.c_str());
     MessageBoxW(h,r->message.c_str(),L"هم‌فایل",r->ok?MB_OK|MB_ICONINFORMATION:MB_OK|MB_ICONERROR);delete r;

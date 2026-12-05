@@ -24,11 +24,21 @@ def send_to_host(host, port, paths, secret, progress=None):
         approval = recv_json(sock)
         if not approval.get("ok"):
             raise TransferError(approval.get("error", "گیرنده درخواست دریافت را نپذیرفت."))
+        selected_indices = approval.get("selected_indices")
+        if not isinstance(selected_indices, list):
+            raise TransferError("فهرست فایل‌های انتخاب‌شده از گیرنده معتبر نیست.")
+        selected = []
+        for index in selected_indices:
+            if isinstance(index, int) and 0 <= index < len(paths):
+                selected.append((paths[index], entries[index]))
+        if not selected:
+            raise TransferError("گیرنده هیچ فایلی را برای دریافت انتخاب نکرده است.")
+        selected_total = sum(entry["size"] for _, entry in selected)
 
-        for path, entry in zip(paths, entries):
+        for path, entry in selected:
             def on_file_progress(sent, size):
                 if progress:
-                    progress(host, completed_before + sent, total_bytes)
+                    progress(host, completed_before + sent, selected_total)
             send_file(sock, path, on_file_progress)
             ack = recv_json(sock)
             if not ack.get("ok"):
@@ -36,7 +46,7 @@ def send_to_host(host, port, paths, secret, progress=None):
             results.append((entry["name"], entry["size"]))
             completed_before += entry["size"]
             if progress:
-                progress(host, completed_before, total_bytes)
+                progress(host, completed_before, selected_total)
         final = recv_json(sock)
         if not final.get("ok"):
             raise TransferError(final.get("error", "انتقال کامل نشد."))

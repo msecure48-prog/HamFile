@@ -14,7 +14,6 @@
 #include "transfer.h"
 
 static const wchar_t MAIN_CLASS[]=L"HamFileMain";
-static const wchar_t LOGIN_CLASS[]=L"HamFileLogin";
 static const wchar_t BOOK_CLASS[]=L"HamFileBook";
 static const wchar_t SETTINGS_CLASS[]=L"HamFileSettings";
 static const UINT WM_DONE=WM_APP+10;
@@ -22,7 +21,7 @@ static const UINT WM_PROGRESS=WM_APP+11;
 static const UINT WM_FILE_RECEIVED=WM_APP+12;
 static const UINT WM_FILE_PENDING=WM_APP+13;
 enum { ID_SEND=101, ID_RECEIVE=102, ID_BOOK=103, ID_SETTINGS=104,
-       ID_KEY=201, ID_SAVE_KEY=202, ID_PORT=203, ID_FOLDER=204, ID_ALLOWED=205, ID_BROWSE_FOLDER=206, ID_LOGIN_EDIT=401, ID_LOGIN_ENTER=402, ID_CONTACTS=301, ID_NAME=302,
+       ID_KEY=201, ID_SAVE_KEY=202, ID_PORT=203, ID_FOLDER=204, ID_ALLOWED=205, ID_BROWSE_FOLDER=206, ID_CONTACTS=301, ID_NAME=302,
        ID_CONTACT_IP=303, ID_ADD=304, ID_DELETE=305, ID_USE=306, ID_OPEN_FOLDER=307, ID_DOWNLOAD=308, ID_HISTORY=309, ID_REJECT=310 };
 struct Contact { std::wstring name, ip; };
 struct Result { bool ok; std::wstring message; };
@@ -33,7 +32,6 @@ struct PendingFile { std::wstring name, sender; uint64_t size; };
 
 static HWND g_main_window=nullptr;
 static HWND g_message_box=nullptr;
-static bool g_unlocked=false;
 static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr,g_file_info=nullptr,g_progress=nullptr,g_pending_info=nullptr,g_download=nullptr,g_reject=nullptr;
 static std::wstring g_selected_path;
 static std::wstring g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";
@@ -154,8 +152,8 @@ static HWND label(HWND p,const wchar_t* t,int x,int y,int w,int h) {
     return CreateWindowExW(0,L"STATIC",t,WS_CHILD|WS_VISIBLE|SS_RIGHT,x,y,w,h,p,nullptr,GetModuleHandleW(nullptr),nullptr);
 }
 static void finish(HWND h,Result* r) {
-    g_busy=false; EnableWindow(GetDlgItem(h,ID_SEND),TRUE);EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);
-    if(!g_receiving){SetWindowTextW(GetDlgItem(h,ID_RECEIVE),L"فعال‌کردن دریافت");if(g_download)ShowWindow(g_download,SW_HIDE);if(g_reject)ShowWindow(g_reject,SW_HIDE);if(g_pending_info)SetWindowTextW(g_pending_info,L"در انتظار فایل...");}
+    g_busy=false; EnableWindow(GetDlgItem(h,ID_SEND),TRUE);
+    if(!g_receiving){if(g_download)ShowWindow(g_download,SW_HIDE);if(g_reject)ShowWindow(g_reject,SW_HIDE);if(g_pending_info)SetWindowTextW(g_pending_info,L"در انتظار فایل...");}
     set_status(r->message.c_str());
     MessageBoxW(h,r->message.c_str(),L"هم‌فایل",r->ok?MB_OK|MB_ICONINFORMATION:MB_OK|MB_ICONERROR);delete r;
 }
@@ -242,20 +240,20 @@ static void start_send(HWND h) {
     set_status(L"در حال اتصال و ارسال فایل...");
     if(g_progress) SendMessageW(g_progress,PBM_SETPOS,0,0);
     uintptr_t th=_beginthreadex(nullptr,0,send_worker,t,0,nullptr);
-    if(!th){delete t;g_busy=false;EnableWindow(GetDlgItem(h,ID_SEND),TRUE);EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);set_status(L"شروع ارسال ناموفق بود.");}
+    if(!th){delete t;g_busy=false;EnableWindow(GetDlgItem(h,ID_SEND),TRUE);set_status(L"شروع ارسال ناموفق بود.");}
     else CloseHandle((HANDLE)th);
 }
 static void start_receive(HWND h) {
-    if(g_receiving){InterlockedExchange(&g_stop_receive,1);set_status(L"در حال توقف دریافت...");EnableWindow(GetDlgItem(h,ID_RECEIVE),FALSE);return;}
+    if(g_receiving)return;
     if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید.",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
     std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;CreateDirectoryW(folder.c_str(),nullptr);
     ReceiveTask* t=new ReceiveTask();t->hwnd=h;t->folder=folder;t->key=utf8(g_key);t->allowed=utf8(g_allowed_senders);t->port=g_port;
     InterlockedExchange(&g_stop_receive,0);InterlockedExchange(&g_approval_decision,0);ResetEvent(g_approval_event);
     if(g_pending_info)SetWindowTextW(g_pending_info,L"در انتظار فایل...");if(g_download)ShowWindow(g_download,SW_HIDE);if(g_reject)ShowWindow(g_reject,SW_HIDE);
-    g_receiving=true;SetWindowTextW(GetDlgItem(h,ID_RECEIVE),L"توقف دریافت");
+    g_receiving=true;
     set_status(L"دریافت فعال است؛ منتظر فایل...");
     uintptr_t th=_beginthreadex(nullptr,0,receive_worker,t,0,nullptr);
-    if(!th){delete t;g_receiving=false;EnableWindow(GetDlgItem(h,ID_RECEIVE),TRUE);SetWindowTextW(GetDlgItem(h,ID_RECEIVE),L"فعال‌کردن دریافت");set_status(L"شروع دریافت ناموفق بود.");}
+    if(!th){delete t;g_receiving=false;set_status(L"شروع دریافت ناموفق بود.");}
     else CloseHandle((HANDLE)th);
 }
 static void refresh_book(HWND h) {
@@ -367,38 +365,6 @@ static LRESULT CALLBACK SettingsProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     }
     return DefWindowProcW(h,m,w,l);
 }
-static LRESULT CALLBACK LoginProc(HWND h,UINT m,WPARAM w,LPARAM l) {
-    switch(m) {
-    case WM_CREATE: {
-        HWND title=label(h,L"برای ورود به هم‌فایل رمز را وارد کنید",35,18,280,26);
-        HWND edit=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_PASSWORD|ES_AUTOHSCROLL|ES_CENTER,
-            35,58,280,32,h,(HMENU)ID_LOGIN_EDIT,nullptr,nullptr);
-        HWND enter=CreateWindowExW(0,L"BUTTON",L"ورود",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
-            105,108,140,34,h,(HMENU)ID_LOGIN_ENTER,nullptr,nullptr);
-        SendMessageW(title,WM_SETFONT,(WPARAM)g_ui_font,TRUE);SendMessageW(edit,WM_SETFONT,(WPARAM)g_ui_font,TRUE);SendMessageW(enter,WM_SETFONT,(WPARAM)g_ui_font,TRUE);
-        SetFocus(edit);return 0;
-    }
-    case WM_COMMAND:
-        if(LOWORD(w)==ID_LOGIN_ENTER) {
-            if(get_text(GetDlgItem(h,ID_LOGIN_EDIT))==L"12345678") {
-                g_unlocked=true;ShowWindow(g_main_window,SW_SHOW);UpdateWindow(g_main_window);DestroyWindow(h);start_receive(g_main_window);
-            } else {
-                SetWindowTextW(GetDlgItem(h,ID_LOGIN_EDIT),L"");
-                MessageBoxW(h,L"رمز ورود صحیح نیست.",L"هم‌فایل",MB_OK|MB_ICONERROR);
-                SetFocus(GetDlgItem(h,ID_LOGIN_EDIT));
-            }
-            return 0;
-        }
-        return 0;
-    case WM_DRAWITEM:{DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;if(d&&d->CtlType==ODT_BUTTON&&d->CtlID==ID_LOGIN_ENTER){HBRUSH b=CreateSolidBrush(RGB(0,145,130));FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,RGB(255,255,255));HFONT old=(HFONT)SelectObject(d->hDC,g_ui_font);DrawTextW(d->hDC,L"ورود",-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);SelectObject(d->hDC,old);return TRUE;}break;}
-    case WM_CTLCOLORSTATIC:{HDC dc=(HDC)w;SetTextColor(dc,RGB(35,48,65));SetBkColor(dc,RGB(242,247,252));return (LRESULT)g_bg;}
-    case WM_CTLCOLOREDIT:{HDC dc=(HDC)w;SetTextColor(dc,RGB(30,42,58));SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_white;}
-    case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)w,&r,g_bg);return 1;}
-    case WM_CLOSE:DestroyWindow(h);return 0;
-    case WM_DESTROY:if(!g_unlocked)PostQuitMessage(0);return 0;
-    }
-    return DefWindowProcW(h,m,w,l);
-}
 static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     switch(m) {
     case WM_CREATE: {
@@ -425,14 +391,13 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,30,282,640,125,h,(HMENU)501,nullptr,nullptr);
         HWND receiveTitle=label(h,L"دریافت فایل",535,290,115,24);SendMessageW(receiveTitle,WM_SETFONT,(WPARAM)f,TRUE);
         HWND send=CreateWindowExW(0,L"BUTTON",L"انتخاب فایل و ارسال",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,490,325,160,34,h,(HMENU)ID_SEND,nullptr,nullptr);
-        HWND receive=CreateWindowExW(0,L"BUTTON",L"فعال‌کردن دریافت",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,55,325,160,34,h,(HMENU)ID_RECEIVE,nullptr,nullptr);
         HWND openFolder=CreateWindowExW(0,L"BUTTON",L"پوشه دریافتی",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,245,370,145,32,h,(HMENU)ID_OPEN_FOLDER,nullptr,nullptr);
         HWND history=CreateWindowExW(0,L"BUTTON",L"تاریخچه",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,55,410,110,32,h,(HMENU)ID_HISTORY,nullptr,nullptr);
         g_pending_info=CreateWindowExW(0,L"STATIC",L"در انتظار فایل...",WS_CHILD|WS_VISIBLE|SS_LEFT,225,320,250,52,h,nullptr,nullptr,nullptr);
         g_download=CreateWindowExW(0,L"BUTTON",L"دانلود فایل",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,490,325,150,34,h,(HMENU)ID_DOWNLOAD,nullptr,nullptr);
         g_reject=CreateWindowExW(0,L"BUTTON",L"رد درخواست",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON|BS_OWNERDRAW,490,370,150,32,h,(HMENU)ID_REJECT,nullptr,nullptr);
         ShowWindow(g_download,SW_HIDE);ShowWindow(g_reject,SW_HIDE);
-        SendMessageW(send,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(receive,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(openFolder,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(history,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_pending_info,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_download,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_reject,WM_SETFONT,(WPARAM)f,TRUE);
+        SendMessageW(send,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(openFolder,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(history,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_pending_info,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_download,WM_SETFONT,(WPARAM)f,TRUE);SendMessageW(g_reject,WM_SETFONT,(WPARAM)f,TRUE);
         g_file_info=CreateWindowExW(0,L"STATIC",L"هنوز فایلی انتخاب نشده است",WS_CHILD|WS_VISIBLE|SS_LEFT,45,205,600,24,h,nullptr,nullptr,nullptr);
         SendMessageW(g_file_info,WM_SETFONT,(WPARAM)f,TRUE);
         g_status=CreateWindowExW(WS_EX_CLIENTEDGE,L"STATIC",L"آماده به کار",WS_CHILD|WS_VISIBLE|SS_LEFT|SS_CENTERIMAGE,35,455,630,34,h,(HMENU)502,nullptr,nullptr);
@@ -446,7 +411,6 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     case WM_COMMAND:
         if(LOWORD(w)==ID_SEND){start_send(h);return 0;}
         if(HIWORD(w)==EN_CHANGE && (LOWORD(w)>=210 && LOWORD(w)<=213)){g_target_hosts.clear();return 0;}
-        if(LOWORD(w)==ID_RECEIVE){start_receive(h);return 0;}
         if(LOWORD(w)==ID_OPEN_FOLDER){std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;CreateDirectoryW(folder.c_str(),nullptr);ShellExecuteW(h,L"open",folder.c_str(),nullptr,nullptr,SW_SHOWNORMAL);return 0;}
         if(LOWORD(w)==ID_HISTORY){std::wstring path=app_file(L"history.log");HANDLE f=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);if(f!=INVALID_HANDLE_VALUE)CloseHandle(f);ShellExecuteW(h,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL);return 0;}
         if(LOWORD(w)==ID_DOWNLOAD&&g_receiving&&g_approval_event){InterlockedExchange(&g_approval_decision,1);SetWindowTextW(g_pending_info,L"در حال دریافت فایل...");EnableWindow(g_download,FALSE);EnableWindow(g_reject,FALSE);set_status(L"تأیید شد؛ در حال دانلود فایل...");SetEvent(g_approval_event);return 0;}
@@ -463,7 +427,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         }
         
         return 0;
-    case WM_DRAWITEM:{DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;if(d && d->CtlType==ODT_BUTTON){COLORREF fill=RGB(56,112,190);if(d->CtlID==ID_SEND)fill=RGB(0,145,130);else if(d->CtlID==ID_BOOK)fill=RGB(235,243,250);else if(d->CtlID==ID_SETTINGS)fill=RGB(242,166,54);else if(d->CtlID==ID_RECEIVE)fill=RGB(48,145,205);else if(d->CtlID==ID_OPEN_FOLDER)fill=RGB(116,92,170);else if(d->CtlID==ID_HISTORY)fill=RGB(85,125,155);else if(d->CtlID==ID_DOWNLOAD)fill=RGB(0,145,100);else if(d->CtlID==ID_REJECT)fill=RGB(190,75,75);HBRUSH b=CreateSolidBrush(fill);FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,d->CtlID==ID_BOOK?RGB(35,75,110):RGB(255,255,255));HFONT old=(HFONT)SelectObject(d->hDC,g_ui_font);wchar_t caption[128]={};GetWindowTextW(d->hwndItem,caption,128);DrawTextW(d->hDC,caption,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);SelectObject(d->hDC,old);if(d->itemState&ODS_FOCUS)DrawFocusRect(d->hDC,&d->rcItem);return TRUE;}break;}
+    case WM_DRAWITEM:{DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;if(d && d->CtlType==ODT_BUTTON){COLORREF fill=RGB(56,112,190);if(d->CtlID==ID_SEND)fill=RGB(0,145,130);else if(d->CtlID==ID_BOOK)fill=RGB(235,243,250);else if(d->CtlID==ID_SETTINGS)fill=RGB(242,166,54);else if(d->CtlID==ID_OPEN_FOLDER)fill=RGB(116,92,170);else if(d->CtlID==ID_HISTORY)fill=RGB(85,125,155);else if(d->CtlID==ID_DOWNLOAD)fill=RGB(0,145,100);else if(d->CtlID==ID_REJECT)fill=RGB(190,75,75);HBRUSH b=CreateSolidBrush(fill);FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,d->CtlID==ID_BOOK?RGB(35,75,110):RGB(255,255,255));HFONT old=(HFONT)SelectObject(d->hDC,g_ui_font);wchar_t caption[128]={};GetWindowTextW(d->hwndItem,caption,128);DrawTextW(d->hDC,caption,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);SelectObject(d->hDC,old);if(d->itemState&ODS_FOCUS)DrawFocusRect(d->hDC,&d->rcItem);return TRUE;}break;}
     case WM_CTLCOLORSTATIC:{
         HDC dc=(HDC)w;HWND c=(HWND)l;SetTextColor(dc,RGB(35,48,65));
         if(GetDlgCtrlID(c)==500||GetDlgCtrlID(c)==501){SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_card;}if(GetDlgCtrlID(c)==502){SetTextColor(dc,RGB(35,75,110));SetBkColor(dc,RGB(255,255,255));return (LRESULT)g_white;}
@@ -491,7 +455,6 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     INITCOMMONCONTROLSEX ic={sizeof(ic),ICC_PROGRESS_CLASS};InitCommonControlsEx(&ic);
     WNDCLASSW c={};c.hInstance=inst;c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
     c.lpfnWndProc=MainProc;c.lpszClassName=MAIN_CLASS;if(!RegisterClassW(&c))return 2;
-    c.lpfnWndProc=LoginProc;c.lpszClassName=LOGIN_CLASS;if(!RegisterClassW(&c))return 3;
     c.lpfnWndProc=BookProc;c.lpszClassName=BOOK_CLASS;if(!RegisterClassW(&c))return 4;
     c.lpfnWndProc=SettingsProc;c.lpszClassName=SETTINGS_CLASS;if(!RegisterClassW(&c))return 5;
     load_contacts();load_settings();
@@ -500,10 +463,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     g_main_window=CreateWindowExW(0,MAIN_CLASS,L"HamFile | هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
         CW_USEDEFAULT,CW_USEDEFAULT,710,550,nullptr,nullptr,inst,nullptr);
     if(!g_main_window)return 6;
-    HWND login=CreateWindowExW(WS_EX_DLGMODALFRAME,LOGIN_CLASS,L"ورود به هم‌فایل",
-        WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,365,205,
-        nullptr,nullptr,inst,nullptr);
-    if(!login)return 8;
-    ShowWindow(login,show);UpdateWindow(login);
-    MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){if((g_settings&&IsDialogMessageW(g_settings,&msg))||(g_book&&IsDialogMessageW(g_book,&msg))||(login&&IsDialogMessageW(login,&msg))||IsDialogMessageW(g_main_window,&msg))continue;TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
+    ShowWindow(g_main_window,show);UpdateWindow(g_main_window);
+    start_receive(g_main_window);
+    MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){if((g_settings&&IsDialogMessageW(g_settings,&msg))||(g_book&&IsDialogMessageW(g_book,&msg))||IsDialogMessageW(g_main_window,&msg))continue;TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }

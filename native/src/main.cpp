@@ -181,10 +181,9 @@ static bool current_ip(std::wstring& ip) {
     }
     return true;
 }
-static bool allowed_target_ip(const std::wstring& ip) {
-    std::wstring norm;if(!parse_ip(ip,norm))return false;
-    int a=0,b=0,c=0;swscanf_s(norm.c_str(),L"%d.%d.%d",&a,&b,&c);
-    return a==10 && b==102 && (c==62 || c==162);
+static bool valid_target_ip(const std::wstring& ip) {
+    std::wstring normalized;
+    return parse_ip(ip,normalized);
 }
 static void set_ip(const std::wstring& ip) {
     size_t st=0;
@@ -390,9 +389,9 @@ static void download_selected(HWND h,bool group) {
 static void start_send(HWND h,bool all_files=false) {
     if(g_busy)return;std::wstring host;
     if(g_target_hosts.empty()) {
-        if(!current_ip(host) || !allowed_target_ip(host)){MessageBoxW(h,L"IP مقصد را کامل و از یکی از دو محدوده مجاز 10.102.62.x یا 10.102.162.x وارد کنید.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
+        if(!current_ip(host) || !valid_target_ip(host)){MessageBoxW(h,L"IP مقصد معتبر نیست. یک نشانی IPv4 کامل وارد کنید؛ محدودیت رنج وجود ندارد.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
     } else {
-        for(const auto& target:g_target_hosts)if(!allowed_target_ip(target)){MessageBoxW(h,L"یکی از مخاطبان خارج از محدوده مجاز شبکه است.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
+        for(const auto& target:g_target_hosts)if(!valid_target_ip(target)){MessageBoxW(h,L"IP یکی از مخاطبان معتبر نیست. نشانی IPv4 آن را در دفترچه اصلاح کنید.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
     }
     if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید (حداقل ۱۶ نویسه).",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
     std::vector<std::wstring> paths;
@@ -462,7 +461,7 @@ static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         if(LOWORD(w)==ID_USE) {
              HWND list=GetDlgItem(h,ID_CONTACTS);
             std::vector<std::wstring> chosen;
-            for(int index=0;index<ListView_GetItemCount(list);++index)if(ListView_GetCheckState(list,index) && (size_t)index<g_contacts.size() && allowed_target_ip(g_contacts[(size_t)index].ip))chosen.push_back(g_contacts[(size_t)index].ip);
+            for(int index=0;index<ListView_GetItemCount(list);++index)if(ListView_GetCheckState(list,index) && (size_t)index<g_contacts.size() && valid_target_ip(g_contacts[(size_t)index].ip))chosen.push_back(g_contacts[(size_t)index].ip);
             if(chosen.empty()){MessageBoxW(h,L"مخاطب انتخاب‌شده IP مجاز ندارد.",L"دفترچه مخاطبان",MB_OK|MB_ICONWARNING);return 0;}
             set_ip(chosen.front());
             g_target_hosts=chosen;

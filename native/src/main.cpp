@@ -36,7 +36,7 @@ static HWND g_message_box=nullptr;
 static bool g_unlocked=false;
 static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr,g_file_info=nullptr,g_progress=nullptr,g_pending_info=nullptr,g_download=nullptr;
 static std::wstring g_selected_path;
-static std::wstring g_key,g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";
+static std::wstring g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";
 static unsigned short g_port=45872;
 static std::vector<Contact> g_contacts;
 static bool g_busy=false;
@@ -117,7 +117,7 @@ static void load_settings() {
     int p=GetPrivateProfileIntW(L"Settings",L"Port",45872,file.c_str());
     if(p>=1024 && p<=65535) g_port=(unsigned short)p;
     wchar_t key[2048]={},folder[MAX_PATH]={},allowed[1024]={};
-    GetPrivateProfileStringW(L"Settings",L"SharedKey",L"",key,2048,file.c_str()); g_key=key;
+    GetPrivateProfileStringW(L"Settings",L"SharedKey",L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",key,2048,file.c_str()); g_key=key; if(g_key.empty())g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹";
     GetPrivateProfileStringW(L"Settings",L"ReceiveDir",L"",folder,MAX_PATH,file.c_str()); g_receive_dir=folder;
     GetPrivateProfileStringW(L"Settings",L"AllowedSenders",L"10.102.62.0/24,10.102.162.0/24",allowed,1024,file.c_str()); g_allowed_senders=allowed;
     if(g_receive_dir.empty()) g_receive_dir=app_file(L"Received");
@@ -367,7 +367,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         label(h,L"IP مقصد",565,125,85,22);
         const int x[4]={470,390,310,230};
         for(int i=0;i<4;++i){
-            g_octet[i]=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",i==0?L"10":i==1?L"102":i==2?L"62":L"99",
+            g_octet[i]=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",
                 WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_CENTER|ES_NUMBER|ES_AUTOHSCROLL,x[i],153,58,30,h,(HMENU)(INT_PTR)(210+i),nullptr,nullptr);
             SendMessageW(g_octet[i],EM_SETLIMITTEXT,3,0);SendMessageW(g_octet[i],WM_SETFONT,(WPARAM)f,TRUE);
             if(i<3){HWND dot=CreateWindowExW(0,L"STATIC",L".",WS_CHILD|WS_VISIBLE|SS_CENTER,x[i]-20,153,16,30,h,nullptr,nullptr,nullptr);SendMessageW(dot,WM_SETFONT,(WPARAM)big,TRUE);}
@@ -437,7 +437,6 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     INITCOMMONCONTROLSEX ic={sizeof(ic),ICC_PROGRESS_CLASS};InitCommonControlsEx(&ic);
     WNDCLASSW c={};c.hInstance=inst;c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);
-    c.lpfnWndProc=LoginProc;c.lpszClassName=LOGIN_CLASS;if(!RegisterClassW(&c))return 1;
     c.lpfnWndProc=MainProc;c.lpszClassName=MAIN_CLASS;if(!RegisterClassW(&c))return 2;
     c.lpfnWndProc=BookProc;c.lpszClassName=BOOK_CLASS;if(!RegisterClassW(&c))return 3;
     c.lpfnWndProc=SettingsProc;c.lpszClassName=SETTINGS_CLASS;if(!RegisterClassW(&c))return 4;
@@ -447,8 +446,8 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show) {
     g_main_window=CreateWindowExW(0,MAIN_CLASS,L"HamFile | هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
         CW_USEDEFAULT,CW_USEDEFAULT,710,550,nullptr,nullptr,inst,nullptr);
     if(!g_main_window)return 5;
-    HWND login=CreateWindowExW(WS_EX_DLGMODALFRAME,LOGIN_CLASS,L"ورود به هم‌فایل",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,
-        CW_USEDEFAULT,CW_USEDEFAULT,365,195,nullptr,nullptr,inst,nullptr);
-    if(!login)return 6;ShowWindow(login,show);UpdateWindow(login);
+    ShowWindow(g_main_window,show);UpdateWindow(g_main_window);
+    // Receiving starts automatically when the application opens.
+    start_receive(g_main_window);
     MSG msg;while(GetMessageW(&msg,nullptr,0,0)>0){if((g_settings&&IsDialogMessageW(g_settings,&msg))||(g_book&&IsDialogMessageW(g_book,&msg))||IsDialogMessageW(g_main_window,&msg))continue;TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }

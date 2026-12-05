@@ -36,6 +36,7 @@ class HamFileApp:
         self.progress_by_host = {}
         self._style()
         self._build()
+        self.start_receiver()
         self.root.after(150, self._poll)
         self.refresh_history()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
@@ -241,22 +242,17 @@ class HamFileApp:
         threading.Thread(target=worker, daemon=True).start()
 
     def _build_receive(self):
-        self._section(self.receive_tab, "دریافت فایل", "برای دریافت، این برنامه باید باز باشد و دریافت فعال شده باشد.")
+        self._section(self.receive_tab, "دریافت خودکار", "این بخش هنگام اجرای هم‌فایل به‌صورت خودکار فعال می‌شود؛ دریافت هر فایل همچنان نیازمند تأیید شماست.")
         panel = tk.Frame(self.receive_tab, bg="#ecfdf5", padx=25, pady=24)
         panel.pack(fill="x", padx=22, pady=20)
-        self.receive_status = tk.Label(panel, text="● دریافت غیرفعال است",
-                                       bg="#ecfdf5", fg="#b45309", font=("Tahoma", 14, "bold"))
+        self.receive_status = tk.Label(panel, text="● در حال آماده‌سازی دریافت...",
+                                       bg="#ecfdf5", fg="#0f766e", font=("Tahoma", 14, "bold"))
         self.receive_status.pack(pady=8)
-        row = tk.Frame(panel, bg="#ecfdf5")
-        row.pack(pady=8)
-        tk.Button(row, text="فعال‌سازی دریافت", command=self.start_receiver,
-                  bg="#16a34a", fg="white", relief="flat", font=("Tahoma", 10, "bold"),
-                  cursor="hand2").pack(side="right", padx=6, ipadx=10, ipady=7)
-        tk.Button(row, text="توقف دریافت", command=self.stop_receiver,
-                  bg="#ef4444", fg="white", relief="flat", font=("Tahoma", 10, "bold"),
-                  cursor="hand2").pack(side="right", padx=6, ipadx=10, ipady=7)
-        tk.Label(self.receive_tab, text="فایل‌های دریافتی در پوشه انتخاب‌شده در تنظیمات ذخیره می‌شوند.",
-                 bg="#f8fafc", fg="#64748b", font=("Tahoma", 10)).pack(pady=10)
+        tk.Label(panel, text="با رسیدن درخواست، پنجره مشخصات فرستنده و فایل‌ها خودکار باز می‌شود.",
+                 bg="#ecfdf5", fg="#166534", font=("Tahoma", 10)).pack(pady=5)
+        tk.Label(self.receive_tab, text="فایل‌های تأییدشده در پوشه پیش‌فرض دریافت ذخیره می‌شوند: {}".format(
+            self.config["receive_dir"]), bg="#f8fafc", fg="#64748b",
+            font=("Tahoma", 10)).pack(pady=10)
 
     def start_receiver(self):
         try:
@@ -450,16 +446,17 @@ class HamFileApp:
         approval = request["approval"]
         window = tk.Toplevel(self.root)
         window.title("درخواست دریافت فایل")
-        window.geometry("500x390")
-        window.resizable(False, False)
+        window.geometry("700x500")
+        window.minsize(580, 390)
         window.transient(self.root)
         window.configure(bg="#f8fafc")
         window.protocol("WM_DELETE_WINDOW", lambda: reject())
 
-        def finish(accepted):
+        def finish(accepted, indices=None):
             if approval["event"].is_set():
                 return
             approval["accepted"] = accepted
+            approval["selected_indices"] = list(indices or [])
             approval["event"].set()
             try:
                 window.destroy()
@@ -469,34 +466,50 @@ class HamFileApp:
         def reject():
             finish(False)
 
-        tk.Label(window, text="فایل جدید برای شما ارسال شده است",
-                 bg="#f8fafc", fg="#0f172a",
-                 font=("Tahoma", 15, "bold")).pack(pady=(22, 8))
-        tk.Label(window, text="فرستنده: {}".format(request["peer"]),
-                 bg="#f8fafc", fg="#334155",
-                 font=("Tahoma", 10)).pack(anchor="e", padx=25, pady=4)
+        tk.Label(window, text="درخواست دریافت فایل جدید", bg="#f8fafc", fg="#0f172a",
+                 font=("Tahoma", 15, "bold")).pack(pady=(18, 7))
+        tk.Label(window, text="آدرس فرستنده: {}".format(request["peer"]),
+                 bg="#f8fafc", fg="#334155", font=("Tahoma", 10, "bold")).pack(anchor="e", padx=24, pady=3)
+        tk.Label(window, text="برای دانلود تکی یا گروهی، فایل‌های موردنظر را انتخاب کن.",
+                 bg="#f8fafc", fg="#64748b", font=("Tahoma", 9)).pack(anchor="e", padx=24, pady=(3, 8))
 
-        listing = tk.Frame(window, bg="white", bd=1, relief="solid")
-        listing.pack(fill="both", expand=True, padx=22, pady=12)
-        for item in request["files"]:
-            line = "{}  |  {}".format(item["name"], self._format_size(item["size"]))
-            tk.Label(listing, text=line, bg="white", fg="#1e293b",
-                     font=("Tahoma", 9), anchor="e", justify="right",
-                     wraplength=430).pack(fill="x", padx=12, pady=7)
-        tk.Label(window, text="حجم کل: {}".format(self._format_size(request["total_size"])),
-                 bg="#f8fafc", fg="#475569",
-                 font=("Tahoma", 10, "bold")).pack(anchor="e", padx=25, pady=3)
+        listing = ttk.Treeview(window, columns=("name", "size"), show="headings", selectmode="extended")
+        listing.heading("name", text="نام فایل")
+        listing.heading("size", text="حجم")
+        listing.column("name", width=470, anchor="e")
+        listing.column("size", width=140, anchor="center")
+        listing.pack(fill="both", expand=True, padx=22, pady=5)
+        for index, item in enumerate(request["files"]):
+            listing.insert("", "end", iid=str(index),
+                           values=(item["name"], self._format_size(item["size"])))
 
+        tk.Label(window, text="تعداد فایل: {}   |   حجم کل ارسالی: {}".format(
+            len(request["files"]), self._format_size(request["total_size"])),
+            bg="#f8fafc", fg="#475569", font=("Tahoma", 10, "bold")).pack(anchor="e", padx=24, pady=8)
         actions = tk.Frame(window, bg="#f8fafc")
-        actions.pack(fill="x", padx=22, pady=(8, 20))
-        tk.Button(actions, text="دانلود فایل", command=lambda: finish(True),
-                  bg="#16a34a", fg="white", activebackground="#15803d",
-                  relief="flat", font=("Tahoma", 11, "bold"),
-                  cursor="hand2").pack(side="right", ipadx=20, ipady=9)
-        tk.Button(actions, text="رد درخواست", command=reject,
-                  bg="#dc2626", fg="white", activebackground="#b91c1c",
+        actions.pack(fill="x", padx=22, pady=(5, 18))
+
+        def download_selected():
+            selected = listing.selection()
+            if not selected:
+                messagebox.showwarning("انتخاب فایل", "یک یا چند فایل را انتخاب کن.", parent=window)
+                return
+            finish(True, [int(index) for index in selected])
+
+        def download_all():
+            finish(True, list(range(len(request["files"]))))
+
+        tk.Button(actions, text="دانلود انتخاب‌شده‌ها", command=download_selected,
+                  bg="#0284c7", fg="white", activebackground="#0369a1",
                   relief="flat", font=("Tahoma", 10, "bold"),
-                  cursor="hand2").pack(side="right", padx=10, ipadx=14, ipady=9)
+                  cursor="hand2").pack(side="right", padx=5, ipadx=12, ipady=8)
+        tk.Button(actions, text="دانلود همه", command=download_all,
+                  bg="#16a34a", fg="white", activebackground="#15803d",
+                  relief="flat", font=("Tahoma", 10, "bold"),
+                  cursor="hand2").pack(side="right", padx=5, ipadx=14, ipady=8)
+        tk.Button(actions, text="رد درخواست", command=reject,
+                  bg="#dc2626", fg="white", relief="flat",
+                  font=("Tahoma", 9, "bold"), cursor="hand2").pack(side="left", padx=5, ipadx=12, ipady=8)
         window.grab_set()
         window.focus_force()
 

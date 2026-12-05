@@ -22,12 +22,12 @@ static const UINT WM_PROGRESS=WM_APP+11;
 static const UINT WM_FILE_RECEIVED=WM_APP+12;
 static const UINT WM_FILE_PENDING=WM_APP+13;
 enum { ID_SEND=101, ID_RECEIVE=102, ID_BOOK=103, ID_SETTINGS=104,
-       ID_KEY=201, ID_SAVE_KEY=202, ID_PORT=203, ID_FOLDER=204, ID_ALLOWED=205, ID_BROWSE_FOLDER=206, ID_CONTACTS=301, ID_NAME=302,
+       ID_KEY=201, ID_SAVE_KEY=202, ID_PORT=203, ID_FOLDER=204, ID_BROWSE_FOLDER=206, ID_CONTACTS=301, ID_NAME=302,
        ID_CONTACT_IP=303, ID_ADD=304, ID_DELETE=305, ID_USE=306, ID_OPEN_FOLDER=307, ID_DOWNLOAD=308, ID_HISTORY=309, ID_REJECT=310, ID_ADD_FILES=311, ID_SEND_ALL=312, ID_RECEIVED_LIST=313, ID_OPEN_RECEIVED=314, ID_OPEN_RECEIVED_FOLDER=315, ID_ACCEPT_GROUP=316, ID_DOWNLOAD_GROUP=317 };
 struct Contact { std::wstring name, ip; };
 struct Result { bool ok; std::wstring message; };
 struct SendTask { HWND hwnd; std::vector<std::wstring> hosts, paths; std::string key; unsigned short port; };
-struct ReceiveTask { HWND hwnd; std::wstring folder; std::string key,allowed; unsigned short port; };
+struct ReceiveTask { HWND hwnd; std::wstring folder; std::string key; unsigned short port; };
 struct ProgressUpdate { uint64_t sent, total; };
 struct PendingFile { std::wstring name, sender; uint64_t size; };
 
@@ -37,7 +37,7 @@ static HWND g_message_box=nullptr;
 static HWND g_octet[4]={},g_status=nullptr,g_book=nullptr,g_settings=nullptr,g_file_info=nullptr,g_targets_info=nullptr,g_progress=nullptr,g_pending_info=nullptr,g_download=nullptr,g_reject=nullptr;
 static std::wstring g_selected_path;
 static std::wstring g_data_dir, g_legacy_exe_dir, g_default_receive_dir, g_legacy_receive_dir;
-static std::wstring g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";
+static std::wstring g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",g_receive_dir=L"";
 static unsigned short g_port=45872;
 static std::vector<Contact> g_contacts;
 static std::vector<std::wstring> g_target_hosts;
@@ -222,10 +222,9 @@ static void load_settings() {
     std::wstring file=app_file(L"HamFile.ini");
     int p=GetPrivateProfileIntW(L"Settings",L"Port",45872,file.c_str());
     if(p>=1024 && p<=65535) g_port=(unsigned short)p;
-    wchar_t key[2048]={},folder[MAX_PATH]={},allowed[1024]={};
+    wchar_t key[2048]={},folder[MAX_PATH]={};
     GetPrivateProfileStringW(L"Settings",L"SharedKey",L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",key,2048,file.c_str()); g_key=key; if(g_key.empty())g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹";
     GetPrivateProfileStringW(L"Settings",L"ReceiveDir",L"",folder,MAX_PATH,file.c_str()); g_receive_dir=folder;
-    GetPrivateProfileStringW(L"Settings",L"AllowedSenders",L"10.102.62.0/24,10.102.162.0/24",allowed,1024,file.c_str()); g_allowed_senders=allowed;
     if(g_receive_dir.empty() || g_receive_dir==g_legacy_receive_dir) {
         g_receive_dir=g_default_receive_dir;
         WritePrivateProfileStringW(L"Settings",L"ReceiveDir",g_receive_dir.c_str(),file.c_str());
@@ -413,7 +412,7 @@ static void start_receive(HWND h) {
     if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید.",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
     std::wstring final_folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;CreateDirectoryW(final_folder.c_str(),nullptr);
     std::wstring folder=pending_folder();CreateDirectoryW(folder.c_str(),nullptr);SetFileAttributesW(folder.c_str(),FILE_ATTRIBUTE_HIDDEN);
-    ReceiveTask* t=new ReceiveTask();t->hwnd=h;t->folder=folder;t->key=utf8(g_key);t->allowed=utf8(g_allowed_senders);t->port=g_port;
+    ReceiveTask* t=new ReceiveTask();t->hwnd=h;t->folder=folder;t->key=utf8(g_key);t->port=g_port;
     InterlockedExchange(&g_stop_receive,0);
     if(g_pending_info)SetWindowTextW(g_pending_info,L"فایل‌های رسیده پس از تکمیل، اینجا برای دانلود نمایش داده می‌شوند.");
     g_receiving=true;
@@ -491,8 +490,7 @@ static LRESULT CALLBACK SettingsProc(HWND h,UINT m,WPARAM w,LPARAM l) {
         label(h,L"پوشه ذخیره فایل‌های دریافتی",220,165,195,22);
         CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",g_receive_dir.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,35,190,380,27,h,(HMENU)ID_FOLDER,nullptr,nullptr);
         CreateWindowExW(0,L"BUTTON",L"انتخاب پوشه",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,35,222,115,28,h,(HMENU)ID_BROWSE_FOLDER,nullptr,nullptr);
-        label(h,L"محدوده IPهای مجاز فرستنده (مثال: 10.102.62.0/24,10.102.162.0/24)",35,255,380,22);
-        CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",g_allowed_senders.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,35,280,380,27,h,(HMENU)ID_ALLOWED,nullptr,nullptr);
+        label(h,L"دریافت از هر IP معتبر IPv4 در شبکه، بدون محدودیت رنج",35,270,380,26);
         CreateWindowExW(0,L"BUTTON",L"ذخیره تنظیمات",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,245,320,170,32,h,(HMENU)ID_SAVE_KEY,nullptr,nullptr);
         CreateWindowExW(0,L"BUTTON",L"بستن",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,35,320,170,32,h,(HMENU)IDOK,nullptr,nullptr);
         label(h,L"این نسخه هنوز TLS ندارد؛ فقط در شبکه داخلی مورد اعتماد استفاده شود.",35,390,380,22);
@@ -506,17 +504,17 @@ static LRESULT CALLBACK SettingsProc(HWND h,UINT m,WPARAM w,LPARAM l) {
             return 0;
         }
         if(LOWORD(w)==ID_SAVE_KEY) {
-            std::wstring key=get_text(GetDlgItem(h,ID_KEY)),folder=get_text(GetDlgItem(h,ID_FOLDER)),allowed=get_text(GetDlgItem(h,ID_ALLOWED));
+            std::wstring key=get_text(GetDlgItem(h,ID_KEY)),folder=get_text(GetDlgItem(h,ID_FOLDER));
             std::wstring port_text=get_text(GetDlgItem(h,ID_PORT));int port=std::wcstol(port_text.c_str(),nullptr,10);
             if(port<1024||port>65535||std::to_wstring(port)!=port_text){MessageBoxW(h,L"پورت باید عددی بین ۱۰۲۴ تا ۶۵۵۳۵ باشد.",L"تنظیمات",MB_OK|MB_ICONWARNING);return 0;}
             if(key.size()<16){MessageBoxW(h,L"رمز مشترک شبکه باید حداقل ۱۶ نویسه باشد.",L"تنظیمات",MB_OK|MB_ICONWARNING);return 0;}
-            if(folder.empty()||allowed.empty()){MessageBoxW(h,L"مسیر دریافت و محدوده IP مجاز را وارد کنید.",L"تنظیمات",MB_OK|MB_ICONWARNING);return 0;}
-            g_port=(unsigned short)port;g_key=key;g_receive_dir=folder;g_allowed_senders=allowed;
+            if(folder.empty()){MessageBoxW(h,L"مسیر پوشه دریافت را وارد کنید.",L"تنظیمات",MB_OK|MB_ICONWARNING);return 0;}
+            g_port=(unsigned short)port;g_key=key;g_receive_dir=folder;
             std::wstring file=app_file(L"HamFile.ini");
             WritePrivateProfileStringW(L"Settings",L"Port",port_text.c_str(),file.c_str());
             WritePrivateProfileStringW(L"Settings",L"SharedKey",g_key.c_str(),file.c_str());
             WritePrivateProfileStringW(L"Settings",L"ReceiveDir",g_receive_dir.c_str(),file.c_str());
-            WritePrivateProfileStringW(L"Settings",L"AllowedSenders",g_allowed_senders.c_str(),file.c_str());
+            WritePrivateProfileStringW(L"Settings",L"AllowedSenders",nullptr,file.c_str());
             MessageBoxW(h,L"تنظیمات ذخیره شد. برای اعمال تغییرات شبکه و پوشه دریافت، برنامه را یک‌بار ببندید و دوباره اجرا کنید.",L"تنظیمات",MB_OK|MB_ICONINFORMATION);
             DestroyWindow(h);g_settings=nullptr;return 0;
         }

@@ -26,7 +26,7 @@ enum { ID_SEND=101, ID_RECEIVE=102, ID_BOOK=103, ID_SETTINGS=104,
        ID_CONTACT_IP=303, ID_ADD=304, ID_DELETE=305, ID_USE=306, ID_OPEN_FOLDER=307, ID_DOWNLOAD=308 };
 struct Contact { std::wstring name, ip; };
 struct Result { bool ok; std::wstring message; };
-struct SendTask { HWND hwnd; std::wstring host; std::vector<std::wstring> paths; std::string key; unsigned short port; };
+struct SendTask { HWND hwnd; std::vector<std::wstring> hosts, paths; std::string key; unsigned short port; };
 struct ReceiveTask { HWND hwnd; std::wstring folder; std::string key,allowed; unsigned short port; };
 struct ProgressUpdate { uint64_t sent, total; };
 struct PendingFile { std::wstring name, sender; uint64_t size; };
@@ -39,6 +39,7 @@ static std::wstring g_selected_path;
 static std::wstring g_key=L"۱۲۳۴۵۶۷۸۹۱۲۳۴۵۶۷۸۹",g_receive_dir=L"",g_allowed_senders=L"10.102.62.0/24,10.102.162.0/24";
 static unsigned short g_port=45872;
 static std::vector<Contact> g_contacts;
+static std::vector<std::wstring> g_target_hosts;
 static bool g_busy=false;
 static bool g_receiving=false;
 static volatile LONG g_stop_receive=0;
@@ -143,17 +144,21 @@ static void finish(HWND h,Result* r) {
 }
 static unsigned __stdcall send_worker(void* raw) {
     SendTask* t=(SendTask*)raw; Result* r=new Result();
-    r->ok=true;
-    for(size_t i=0;i<t->paths.size();++i) {
-        std::wstring error;
-        bool ok=hamfile::send_file(t->host,t->port,t->paths[i],t->key,error,
-            [h=t->hwnd](uint64_t sent,uint64_t total) {
-                ProgressUpdate* p=new ProgressUpdate{sent,total};
-                if(!PostMessageW(h,WM_PROGRESS,0,(LPARAM)p)) delete p;
-            });
-        if(!ok) { r->ok=false; r->message=L"ارسال ناموفق بود: "+t->paths[i]+L"\n"+error; break; }
+    r->ok=true; unsigned completed=0;
+    for(const auto& host:t->hosts) {
+        for(size_t i=0;i<t->paths.size();++i) {
+            std::wstring error;
+            bool ok=hamfile::send_file(host,t->port,t->paths[i],t->key,error,
+                [h=t->hwnd](uint64_t sent,uint64_t total) {
+                    ProgressUpdate* p=new ProgressUpdate{sent,total};
+                    if(!PostMessageW(h,WM_PROGRESS,0,(LPARAM)p)) delete p;
+                });
+            if(!ok) { r->ok=false; r->message=L"ارسال به "+host+L" ناموفق بود: "+t->paths[i]+L"\n"+error; break; }
+            ++completed;
+        }
+        if(!r->ok)break;
     }
-    if(r->ok)r->message=L"همه "+std::to_wstring(t->paths.size())+L" فایل با موفقیت ارسال شدند.";
+    if(r->ok)r->message=L"ارسال "+std::to_wstring(t->paths.size())+L" فایل به "+std::to_wstring(t->hosts.size())+L" مقصد با موفقیت انجام شد.";
     PostMessageW(t->hwnd,WM_DONE,0,(LPARAM)r);delete t;return 0;
 }
 static unsigned __stdcall receive_worker(void* raw) {
@@ -184,7 +189,7 @@ static unsigned __stdcall receive_worker(void* raw) {
 }
 static void start_send(HWND h) {
     if(g_busy)return;std::wstring host;
-    if(!current_ip(host)){MessageBoxW(h,L"چهار بخش IP را کامل و معتبر وارد کنید.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
+    if(!current_ip(host) && g_target_hosts.empty()){MessageBoxW(h,L"IP مقصد را کامل و معتبر وارد کنید یا از دفترچه مخاطبان انتخاب کنید.",L"نشانی مقصد",MB_OK|MB_ICONWARNING);return;}
     if(g_key.size()<16){MessageBoxW(h,L"ابتدا کلید مشترک شبکه را در تنظیمات وارد کنید (حداقل ۱۶ نویسه).",L"تنظیمات",MB_OK|MB_ICONWARNING);return;}
     std::vector<wchar_t> buffer(32768,L'\0');OPENFILENAMEW ofn={};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=h;
     ofn.lpstrFile=buffer.data();ofn.nMaxFile=(DWORD)buffer.size();ofn.lpstrFilter=L"همه فایل‌ها (*.*)\0*.*\0\0";
@@ -197,7 +202,7 @@ static void start_send(HWND h) {
     g_selected_path=paths.front();
     if(g_file_info) {std::wstring display=L"تعداد فایل انتخاب‌شده: "+std::to_wstring(paths.size())+L" | "+g_selected_path;
         if(paths.size()>1)display+=L" و "+std::to_wstring(paths.size()-1)+L" فایل دیگر";SetWindowTextW(g_file_info,display.c_str());}
-    SendTask* t=new SendTask();t->hwnd=h;t->host=host;t->paths=paths;t->key=utf8(g_key);t->port=g_port;
+    SendTask* t=new SendTask();t->hwnd=h;t->hosts=g_target_hosts.empty()?std::vector<std::wstring>{host}:g_target_hosts;t->paths=paths;t->key=utf8(g_key);t->port=g_port;
     if(t->key.empty()){delete t;return;}
     g_busy=true;EnableWindow(GetDlgItem(h,ID_SEND),FALSE);
     set_status(L"در حال اتصال و ارسال فایل...");
@@ -228,8 +233,8 @@ static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     case WM_CREATE:
         g_popup_bg=CreateSolidBrush(RGB(242,247,252));g_popup_white=CreateSolidBrush(RGB(255,255,255));
         g_popup_font=CreateFontW(17,0,0,0,FW_MEDIUM,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-        label(h,L"دفترچه مخاطبان",190,12,260,28);
-        CreateWindowExW(WS_EX_CLIENTEDGE,L"LISTBOX",L"",WS_CHILD|WS_VISIBLE|WS_VSCROLL|LBS_NOTIFY,
+        label(h,L"دفترچه مخاطبان (برای چند انتخاب Ctrl یا Shift را نگه دارید)",65,12,385,28);
+        CreateWindowExW(WS_EX_CLIENTEDGE,L"LISTBOX",L"",WS_CHILD|WS_VISIBLE|WS_VSCROLL|LBS_NOTIFY|LBS_EXTENDEDSEL,
             25,48,410,175,h,(HMENU)ID_CONTACTS,nullptr,nullptr);
         label(h,L"نام همکار",365,235,80,24);
         CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,
@@ -253,8 +258,15 @@ static LRESULT CALLBACK BookProc(HWND h,UINT m,WPARAM w,LPARAM l) {
             if(i!=LB_ERR){g_contacts.erase(g_contacts.begin()+i);save_contacts();refresh_book(h);}return 0;
         }
         if(LOWORD(w)==ID_USE) {
-            int i=(int)SendDlgItemMessageW(h,ID_CONTACTS,LB_GETCURSEL,0,0);
-            if(i!=LB_ERR){set_ip(g_contacts[i].ip);DestroyWindow(h);g_book=nullptr;}return 0;
+            HWND list=GetDlgItem(h,ID_CONTACTS);
+            int count=(int)SendMessageW(list,LB_GETSELCOUNT,0,0);
+            if(count<=0){MessageBoxW(h,L"یک یا چند مخاطب را انتخاب کنید.",L"دفترچه مخاطبان",MB_OK|MB_ICONINFORMATION);return 0;}
+            std::vector<int> selected((size_t)count);
+            SendMessageW(list,LB_GETSELITEMS,(WPARAM)count,(LPARAM)selected.data());
+            g_target_hosts.clear();
+            for(int index:selected)if(index>=0&&(size_t)index<g_contacts.size())g_target_hosts.push_back(g_contacts[(size_t)index].ip);
+            if(!g_target_hosts.empty())set_ip(g_target_hosts.front());
+            DestroyWindow(h);g_book=nullptr;return 0;
         }
         return 0;
     case WM_DRAWITEM:{DRAWITEMSTRUCT* d=(DRAWITEMSTRUCT*)l;if(d&&d->CtlType==ODT_BUTTON){COLORREF color=RGB(56,112,190);if(d->CtlID==ID_ADD||d->CtlID==ID_SAVE_KEY)color=RGB(0,145,130);else if(d->CtlID==ID_DELETE)color=RGB(205,83,91);else if(d->CtlID==ID_BROWSE_FOLDER)color=RGB(116,92,170);else if(d->CtlID==IDOK)color=RGB(105,125,145);HBRUSH b=CreateSolidBrush(color);FillRect(d->hDC,&d->rcItem,b);DeleteObject(b);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,RGB(255,255,255));HFONT old=(HFONT)SelectObject(d->hDC,g_popup_font);wchar_t cap[128]={};GetWindowTextW(d->hwndItem,cap,128);DrawTextW(d->hDC,cap,-1,&d->rcItem,DT_CENTER|DT_VCENTER|DT_SINGLELINE);SelectObject(d->hDC,old);return TRUE;}break;}
@@ -395,6 +407,7 @@ static LRESULT CALLBACK MainProc(HWND h,UINT m,WPARAM w,LPARAM l) {
     }
     case WM_COMMAND:
         if(LOWORD(w)==ID_SEND){start_send(h);return 0;}
+        if(HIWORD(w)==EN_CHANGE && (LOWORD(w)>=210 && LOWORD(w)<=213)){g_target_hosts.clear();return 0;}
         if(LOWORD(w)==ID_RECEIVE){start_receive(h);return 0;}
         if(LOWORD(w)==ID_OPEN_FOLDER){std::wstring folder=g_receive_dir.empty()?app_file(L"Received"):g_receive_dir;CreateDirectoryW(folder.c_str(),nullptr);ShellExecuteW(h,L"open",folder.c_str(),nullptr,nullptr,SW_SHOWNORMAL);return 0;}
         if(LOWORD(w)==ID_DOWNLOAD&&g_receiving&&g_approval_event){InterlockedExchange(&g_approval_decision,1);SetWindowTextW(g_pending_info,L"در حال دریافت فایل...");EnableWindow(g_download,FALSE);set_status(L"تأیید شد؛ در حال دانلود فایل...");SetEvent(g_approval_event);return 0;}

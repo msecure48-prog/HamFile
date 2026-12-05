@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 PORT_DEFAULT = 45872
+SHARED_SECRET_DEFAULT = "123456789123456789"
 
 
 def get_data_dir():
@@ -21,7 +22,7 @@ DB_FILE = DATA_DIR / "history.sqlite3"
 
 def load_config():
     cfg = {"port": PORT_DEFAULT, "receive_dir": str(Path.home() / "HamFile-Received"),
-           "shared_secret": "", "allowed_senders": "10.102.62.0/24,10.102.162.0/24",
+           "shared_secret": SHARED_SECRET_DEFAULT, "allowed_senders": "10.102.62.0/24,10.102.162.0/24",
            "max_file_mb": 1024, "contacts": []}
     try:
         if CONFIG_FILE.exists():
@@ -34,6 +35,8 @@ def load_config():
         cfg["contacts"] = []
     if not str(cfg.get("allowed_senders", "")).strip():
         cfg["allowed_senders"] = "10.102.62.0/24,10.102.162.0/24"
+    # All HamFile installations use the same built-in network secret.
+    cfg["shared_secret"] = SHARED_SECRET_DEFAULT
     save_config(cfg)
     return cfg
 
